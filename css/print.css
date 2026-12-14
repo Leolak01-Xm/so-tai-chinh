@@ -1,0 +1,115 @@
+/* Clean A4 PDF Print Stylesheet with full Vietnamese typography */
+
+@page {
+  size: A4 portrait;
+  margin: 14mm;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    font-size: 11pt;
+  }
+
+  #app-shell,
+  #modal-root,
+  #toast-root,
+  #lock-screen,
+  #mobile-more-sheet {
+    display: none !important;
+  }
+
+  #print-report-root {
+    display: block !important;
+  }
+
+  .print-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    border-bottom: 2px solid #0f766e;
+    padding-bottom: 10px;
+    margin-bottom: 14px;
+  }
+
+  .print-header h1 {
+    margin: 0 0 4px;
+    font-size: 18pt;
+    color: #0f766e;
+  }
+
+  .print-meta {
+    font-size: 9.5pt;
+    color: #475569;
+  }
+
+  .print-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .print-kpi {
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 8px 10px;
+  }
+
+  .print-kpi-label {
+    font-size: 8.5pt;
+    color: #475569;
+  }
+
+  .print-kpi-value {
+    font-size: 12pt;
+    font-weight: 700;
+    margin-top: 2px;
+  }
+
+  .print-section {
+    margin-bottom: 16px;
+    page-break-inside: avoid;
+  }
+
+  .print-section h2 {
+    font-size: 12pt;
+    margin: 0 0 6px;
+    color: #0f172a;
+    border-left: 3px solid #0f766e;
+    padding-left: 8px;
+  }
+
+  .print-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 9.5pt;
+  }
+
+  .print-table th,
+  .print-table td {
+    border: 1px solid #cbd5e1;
+    padding: 5px 7px;
+    text-align: left;
+  }
+
+  .print-table th {
+    background: #f1f5f9;
+    font-weight: 700;
+  }
+
+  .print-right { text-align: right !important; }
+  .print-in { color: #059669; font-weight: 600; }
+  .print-out { color: #e11d48; font-weight: 600; }
+
+  .print-comment-list {
+    margin: 4px 0 0;
+    padding-left: 18px;
+    font-size: 9.5pt;
+  }
+
+  .print-comment-list li {
+    margin-bottom: 4px;
+  }
+}

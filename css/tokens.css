@@ -1,0 +1,144 @@
+/* Design Tokens — Light & Dark Modes */
+
+:root {
+  --font-sans: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  /* Brand & Semantic Colors */
+  --primary: #0f766e;
+  --primary-hover: #115e59;
+  --primary-soft: #ccfbf1;
+  --primary-subtle: #f0fdfa;
+  --primary-text: #0f766e;
+
+  --income: #059669;
+  --income-soft: #d1fae5;
+  --income-bg: #ecfdf5;
+
+  --expense: #e11d48;
+  --expense-soft: #ffe4e6;
+  --expense-bg: #fff1f2;
+
+  --transfer: #2563eb;
+  --transfer-soft: #dbeafe;
+  --transfer-bg: #eff6ff;
+
+  --warning: #d97706;
+  --warning-soft: #fef3c7;
+  --warning-bg: #fffbeb;
+
+  /* Surfaces & Text (Light) */
+  --bg: #f1f5f9;
+  --surface: #ffffff;
+  --surface-alt: #f8fafc;
+  --surface-hover: #f1f5f9;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+
+  --text: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+
+  /* Elevation & Radii */
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 6px 20px rgba(15, 23, 42, 0.07);
+  --shadow-lg: 0 20px 44px rgba(15, 23, 42, 0.16);
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+
+  --sidebar-width: 260px;
+  --topbar-height: 68px;
+  --bottom-nav-height: 66px;
+}
+
+[data-theme="dark"] {
+  --primary: #14b8a6;
+  --primary-hover: #0d9488;
+  --primary-soft: rgba(20, 184, 166, 0.18);
+  --primary-subtle: rgba(20, 184, 166, 0.10);
+  --primary-text: #5eead4;
+
+  --income: #34d399;
+  --income-soft: rgba(52, 211, 153, 0.16);
+  --income-bg: rgba(16, 185, 129, 0.12);
+
+  --expense: #fb7185;
+  --expense-soft: rgba(251, 113, 133, 0.16);
+  --expense-bg: rgba(244, 63, 94, 0.12);
+
+  --transfer: #60a5fa;
+  --transfer-soft: rgba(96, 165, 250, 0.18);
+  --transfer-bg: rgba(59, 130, 246, 0.12);
+
+  --warning: #fbbf24;
+  --warning-soft: rgba(251, 191, 36, 0.18);
+  --warning-bg: rgba(245, 158, 11, 0.12);
+
+  --bg: #0b1120;
+  --surface: #111827;
+  --surface-alt: #1e293b;
+  --surface-hover: #243247;
+  --border: #263348;
+  --border-strong: #374761;
+
+  --text: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 24px 48px rgba(0, 0, 0, 0.65);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+  min-height: 100%;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button, input, select, textarea {
+  font: inherit;
+  color: inherit;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.text-muted { color: var(--text-muted); }
+.text-secondary { color: var(--text-secondary); }
+.text-income { color: var(--income); }
+.text-expense { color: var(--expense); }
+.text-transfer { color: var(--transfer); }
+.text-warning { color: var(--warning); }
+.text-primary { color: var(--primary-text); }
+.text-center { text-align: center; }
+.text-right { text-align: right; }
+.font-semibold { font-weight: 600; }
+.font-bold { font-weight: 700; }
+.truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

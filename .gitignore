@@ -1,0 +1,19 @@
+# OS & Editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+.vscode/
+.idea/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Personal backups (never push personal financial backups to GitHub!)
+SoTaiChinh_SaoLuu_*.json
+SoTaiChinh_BaoCao_*.xlsx
+*.bak
+
+# Local requirements folder
+Yeu cau/

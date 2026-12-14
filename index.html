@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="description" content="Ứng dụng quản lý tài chính cá nhân, quỹ tiền, thu chi hằng ngày, ngân sách và phân tích tự động." />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Sổ Tài Chính" />
+  <title>Sổ Tài Chính — Quản Lý Tài Chính Cá Nhân</title>
+
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./assets/icon.svg" />
+  <link rel="apple-touch-icon" href="./assets/icon-192.png" />
+
+  <link rel="stylesheet" href="./css/tokens.css" />
+  <link rel="stylesheet" href="./css/layout.css" />
+  <link rel="stylesheet" href="./css/components.css" />
+  <link rel="stylesheet" href="./css/print.css" media="print" />
+</head>
+<body>
+  <!-- Lock Screen Overlay -->
+  <div id="lock-screen" class="lock-screen hidden" aria-modal="true" role="dialog">
+    <div class="lock-card">
+      <div class="lock-brand">
+        <img src="./assets/icon.svg" alt="Sổ Tài Chính" class="lock-logo" />
+        <h1>Sổ Tài Chính</h1>
+        <p class="text-muted">Nhập mã khóa để truy cập dữ liệu tài chính của bạn</p>
+      </div>
+      <form id="lock-form" class="lock-form" autocomplete="off">
+        <input
+          type="password"
+          id="lock-pin-input"
+          class="input input-lg text-center"
+          placeholder="Nhập mã PIN / mật khẩu"
+          inputmode="text"
+          required
+        />
+        <div id="lock-error" class="form-error hidden">Mã khóa không chính xác. Vui lòng thử lại.</div>
+        <button type="submit" class="btn btn-primary btn-lg btn-block">Mở khóa</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Main Application Shell -->
+  <div id="app-shell" class="app-shell">
+    <!-- Desktop Sidebar -->
+    <aside id="sidebar" class="sidebar" aria-label="Điều hướng chính">
+      <div class="sidebar-header">
+        <a href="#dashboard" class="brand-link" data-route="dashboard">
+          <img src="./assets/icon.svg" alt="" class="brand-icon" />
+          <div class="brand-text">
+            <span class="brand-name">Sổ Tài Chính</span>
+            <span class="brand-sub">Quản lý tài chính cá nhân</span>
+          </div>
+        </a>
+      </div>
+
+      <div class="sidebar-quick-cta">
+        <button id="sidebar-quick-add" class="btn btn-primary btn-block btn-add-main" type="button">
+          <span class="btn-icon-slot" data-icon="plus"></span>
+          <span>Ghi giao dịch nhanh</span>
+        </button>
+      </div>
+
+      <nav class="sidebar-nav" id="sidebar-nav">
+        <a href="#dashboard" class="nav-item" data-route="dashboard">
+          <span class="nav-icon" data-icon="dashboard"></span>
+          <span>Tổng quan</span>
+        </a>
+        <a href="#funds" class="nav-item" data-route="funds">
+          <span class="nav-icon" data-icon="wallet"></span>
+          <span>Quỹ tài chính</span>
+        </a>
+        <a href="#calendar" class="nav-item" data-route="calendar">
+          <span class="nav-icon" data-icon="calendar"></span>
+          <span>Lịch thu – chi</span>
+        </a>
+        <a href="#transactions" class="nav-item" data-route="transactions">
+          <span class="nav-icon" data-icon="list"></span>
+          <span>Lịch sử giao dịch</span>
+        </a>
+        <a href="#budgets" class="nav-item" data-route="budgets">
+          <span class="nav-icon" data-icon="target"></span>
+          <span>Ngân sách</span>
+        </a>
+        <a href="#reports" class="nav-item" data-route="reports">
+          <span class="nav-icon" data-icon="chart"></span>
+          <span>Báo cáo &amp; Phân tích</span>
+        </a>
+        <div class="nav-divider"></div>
+        <a href="#categories" class="nav-item" data-route="categories">
+          <span class="nav-icon" data-icon="tag"></span>
+          <span>Danh mục thu – chi</span>
+        </a>
+        <a href="#settings" class="nav-item" data-route="settings">
+          <span class="nav-icon" data-icon="settings"></span>
+          <span>Dữ liệu &amp; Cài đặt</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-total-box">
+          <span class="sidebar-total-label">Tổng tài sản các quỹ</span>
+          <strong id="sidebar-total-balance" class="sidebar-total-value tabular-nums">0 ₫</strong>
+        </div>
+        <button id="pwa-install-btn" class="btn btn-soft btn-sm btn-block hidden" type="button">
+          <span data-icon="smartphone"></span>
+          <span>Cài lên thiết bị</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="app-main">
+      <!-- Top Header -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <img src="./assets/icon.svg" alt="" class="mobile-brand-icon" />
+          <div>
+            <h1 id="page-title" class="page-title">Tổng quan</h1>
+            <p id="page-subtitle" class="page-subtitle">Tình hình tài chính cá nhân</p>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button id="topbar-quick-add" class="btn btn-primary btn-sm desktop-only" type="button" title="Ghi nhanh (Phím N)">
+            <span data-icon="plus"></span>
+            <span>Thêm giao dịch</span>
+          </button>
+          <button id="topbar-transfer-btn" class="btn btn-outline btn-sm desktop-only" type="button">
+            <span data-icon="transfer"></span>
+            <span>Chuyển quỹ</span>
+          </button>
+          <button id="theme-toggle-btn" class="icon-btn" type="button" title="Chuyển chế độ Sáng / Tối" aria-label="Chuyển chế độ Sáng / Tối"></button>
+          <button id="lock-now-btn" class="icon-btn hidden" type="button" title="Khóa ứng dụng" aria-label="Khóa ứng dụng"></button>
+        </div>
+      </header>
+
+      <!-- Dynamic View Container -->
+      <main id="view-root" class="view-root" tabindex="-1">
+        <div class="loading-state">Đang tải dữ liệu tài chính...</div>
+      </main>
+    </div>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Điều hướng di động">
+      <a href="#dashboard" class="bottom-nav-item" data-route="dashboard">
+        <span data-icon="dashboard"></span>
+        <span>Tổng quan</span>
+      </a>
+      <a href="#funds" class="bottom-nav-item" data-route="funds">
+        <span data-icon="wallet"></span>
+        <span>Quỹ</span>
+      </a>
+      <button id="mobile-fab-add" class="mobile-fab" type="button" aria-label="Thêm giao dịch nhanh">
+        <span data-icon="plus"></span>
+      </button>
+      <a href="#calendar" class="bottom-nav-item" data-route="calendar">
+        <span data-icon="calendar"></span>
+        <span>Lịch</span>
+      </a>
+      <button id="mobile-more-btn" class="bottom-nav-item" type="button" aria-label="Thêm chức năng">
+        <span data-icon="menu"></span>
+        <span>Khác</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Mobile More Menu Sheet -->
+  <div id="mobile-more-sheet" class="sheet-backdrop hidden">
+    <div class="more-sheet-panel">
+      <div class="more-sheet-header">
+        <strong>Chức năng mở rộng</strong>
+        <button type="button" class="icon-btn" id="mobile-more-close" aria-label="Đóng"></button>
+      </div>
+      <div class="more-sheet-grid">
+        <a href="#transactions" class="more-sheet-item" data-route="transactions">
+          <span data-icon="list"></span>
+          <span>Lịch sử giao dịch</span>
+        </a>
+        <a href="#budgets" class="more-sheet-item" data-route="budgets">
+          <span data-icon="target"></span>
+          <span>Ngân sách</span>
+        </a>
+        <a href="#reports" class="more-sheet-item" data-route="reports">
+          <span data-icon="chart"></span>
+          <span>Báo cáo &amp; Phân tích</span>
+        </a>
+        <a href="#categories" class="more-sheet-item" data-route="categories">
+          <span data-icon="tag"></span>
+          <span>Danh mục thu – chi</span>
+        </a>
+        <a href="#settings" class="more-sheet-item" data-route="settings">
+          <span data-icon="settings"></span>
+          <span>Dữ liệu &amp; Cài đặt</span>
+        </a>
+        <button type="button" class="more-sheet-item" id="mobile-quick-transfer">
+          <span data-icon="transfer"></span>
+          <span>Chuyển tiền quỹ</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reusable Modal Root -->
+  <div id="modal-root" class="modal-root hidden" aria-modal="true" role="dialog"></div>
+
+  <!-- Toast Root -->
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+
+  <!-- Dedicated Print Report Container (only visible during PDF Print) -->
+  <div id="print-report-root" class="print-report-root"></div>
+
+  <!-- Local Offline Vendor Libraries -->
+  <script src="./vendor/chart.umd.min.js"></script>
+  <script src="./vendor/xlsx.full.min.js"></script>
+  <!-- Main App Entrypoint -->
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
