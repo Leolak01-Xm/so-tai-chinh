@@ -11,12 +11,9 @@ export function renderCalendarView(root) {
   root.innerHTML = `
     <div class="section-stack">
       <div class="row-between">
-        <div>
-          <h2 style="margin:0;font-size:17px;">Lịch ghi chép thu – chi theo ngày</h2>
-          <p class="card-subtitle">Hỗ trợ nhập giao dịch cho cả ngày trong quá khứ; số dư cuối ngày được tính liên tục tự động</p>
-        </div>
+        <div class="text-muted" style="font-size:13.5px;">Nhấn vào từng ngày để xem hoặc ghi thu – chi</div>
         <button type="button" class="btn btn-primary btn-sm" id="cal-open-today-card">
-          ${icon('plus', 15)} Mở thẻ hôm nay
+          ${icon('plus', 15)} Hôm nay
         </button>
       </div>
 

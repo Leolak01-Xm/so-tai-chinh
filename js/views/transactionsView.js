@@ -1,6 +1,6 @@
 import { TX_TYPE_LABELS } from '../constants.js';
 import { state, deleteTransaction } from '../store.js';
-import { sortTransactionsNewest } from '../financeEngine.js';
+import { sortTransactionsNewest, getFundScopeIds, getFundDisplayName } from '../financeEngine.js';
 import { openQuickAddModal } from '../components/quickAddModal.js';
 import { confirmDialog } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
@@ -9,31 +9,30 @@ import { escapeHTML, formatDateVN, formatDateLongVN, formatVND } from '../utils.
 
 export function renderTransactionsView(root) {
   const ui = state.ui;
-  const catMap = new Map(state.categories.map((c) => [c.id, c]));
   const fundMap = new Map(state.funds.map((f) => [f.id, f]));
 
   const query = (ui.txSearch || '').trim().toLowerCase();
   const numericQuery = query.replace(/[^\d]/g, '');
 
+  const scopeIds = getFundScopeIds(state.funds, ui.txFundId);
+
   let filtered = state.transactions.filter((tx) => {
     if (ui.txType !== 'all' && tx.type !== ui.txType) return false;
-    if (ui.txFundId !== 'all') {
-      if (tx.fundId !== ui.txFundId && tx.fromFundId !== ui.txFundId && tx.toFundId !== ui.txFundId) {
+    if (scopeIds) {
+      if (!scopeIds.has(tx.fundId) && !scopeIds.has(tx.fromFundId) && !scopeIds.has(tx.toFundId)) {
         return false;
       }
     }
-    if (ui.txCategoryId !== 'all' && tx.categoryId !== ui.txCategoryId) return false;
     if (ui.txDateStart && tx.date < ui.txDateStart) return false;
     if (ui.txDateEnd && tx.date > ui.txDateEnd) return false;
 
     if (query) {
-      const catName = (catMap.get(tx.categoryId)?.name || '').toLowerCase();
       const fundName = (
-        fundMap.get(tx.fundId)?.name ||
-        `${fundMap.get(tx.fromFundId)?.name || ''} ${fundMap.get(tx.toFundId)?.name || ''}`
+        getFundDisplayName(fundMap.get(tx.fundId), fundMap) ||
+        `${getFundDisplayName(fundMap.get(tx.fromFundId), fundMap)} ${getFundDisplayName(fundMap.get(tx.toFundId), fundMap)}`
       ).toLowerCase();
       const dateVN = formatDateVN(tx.date).toLowerCase();
-      const haystack = `${tx.title || ''} ${tx.reason || ''} ${tx.note || ''} ${catName} ${fundName} ${dateVN} ${tx.date}`.toLowerCase();
+      const haystack = `${tx.title || ''} ${tx.reason || ''} ${tx.note || ''} ${fundName} ${dateVN} ${tx.date}`.toLowerCase();
       const matchText = haystack.includes(query);
       const matchAmount = numericQuery.length >= 2 && String(Math.abs(tx.amount)).includes(numericQuery);
       if (!matchText && !matchAmount) return false;
@@ -58,7 +57,6 @@ export function renderTransactionsView(root) {
     else if (tx.type === 'expense') sumExpense += tx.amount;
   }
 
-  // Group by date when sorted by date
   const grouped = new Map();
   for (const tx of filtered) {
     const key = ui.txSort.startsWith('date') ? tx.date : 'all';
@@ -68,25 +66,23 @@ export function renderTransactionsView(root) {
 
   const renderTxCard = (tx) => {
     let color = '#64748b';
-    let ic = 'tag';
+    let ic = 'wallet';
     let meta = '';
     let amtText = '';
     let amtClass = '';
 
     if (tx.type === 'income') {
-      const c = catMap.get(tx.categoryId);
       const f = fundMap.get(tx.fundId);
-      color = c?.color || '#10b981';
-      ic = c?.icon || 'coins';
-      meta = `${c?.name || 'Thu nhập'} • ${f?.name || 'Quỹ'}`;
+      color = f?.color || '#059669';
+      ic = 'arrowDownLeft';
+      meta = getFundDisplayName(f, fundMap);
       amtText = `+${formatVND(tx.amount)}`;
       amtClass = 'text-income';
     } else if (tx.type === 'expense') {
-      const c = catMap.get(tx.categoryId);
       const f = fundMap.get(tx.fundId);
-      color = c?.color || '#e11d48';
-      ic = c?.icon || 'tag';
-      meta = `${c?.name || 'Chi tiêu'} • ${f?.name || 'Quỹ'}`;
+      color = f?.color || '#e11d48';
+      ic = 'arrowUpRight';
+      meta = getFundDisplayName(f, fundMap);
       amtText = `-${formatVND(tx.amount)}`;
       amtClass = 'text-expense';
     } else if (tx.type === 'transfer') {
@@ -94,14 +90,14 @@ export function renderTransactionsView(root) {
       const toF = fundMap.get(tx.toFundId);
       color = '#2563eb';
       ic = 'transfer';
-      meta = `Chuyển quỹ: ${fromF?.name || '?'} → ${toF?.name || '?'}`;
+      meta = `${getFundDisplayName(fromF, fundMap)} → ${getFundDisplayName(toF, fundMap)}`;
       amtText = formatVND(tx.amount);
       amtClass = 'text-transfer';
     } else {
       const f = fundMap.get(tx.fundId);
       color = '#d97706';
       ic = 'sliders';
-      meta = `Điều chỉnh số dư • ${f?.name || 'Quỹ'}`;
+      meta = `Điều chỉnh • ${getFundDisplayName(f, fundMap)}`;
       amtText = formatVND(tx.amount, { signed: true });
       amtClass = 'text-warning';
     }
@@ -109,14 +105,13 @@ export function renderTransactionsView(root) {
     const extra = [
       !ui.txSort.startsWith('date') ? formatDateVN(tx.date) : '',
       tx.time,
-      tx.reason,
-      tx.note
+      tx.note || tx.reason
     ].filter(Boolean);
 
     return `
       <div class="tx-row">
         <div class="tx-left">
-          <div class="tx-icon" style="background:${color}">${icon(ic, 17)}</div>
+          <div class="tx-icon" style="background:${color};width:35px;height:35px;">${icon(ic, 16)}</div>
           <div class="tx-info">
             <div class="tx-title">${escapeHTML(tx.title)}</div>
             <div class="tx-meta">
@@ -138,9 +133,9 @@ export function renderTransactionsView(root) {
   if (filtered.length === 0) {
     listHTML = `
       <div class="card empty-state">
-        <div class="empty-state-icon">${icon('search', 24)}</div>
-        <div class="font-semibold">Không tìm thấy giao dịch phù hợp</div>
-        <div class="text-muted" style="font-size:13px;">Thử thay đổi bộ lọc tìm kiếm hoặc thêm giao dịch mới.</div>
+        <div class="empty-state-icon">${icon('search', 22)}</div>
+        <div class="font-semibold">Không có giao dịch nào</div>
+        <div class="text-muted" style="font-size:13px;">Thử đổi bộ lọc hoặc nhấn "Ghi giao dịch" để thêm mới.</div>
       </div>
     `;
   } else {
@@ -176,30 +171,39 @@ export function renderTransactionsView(root) {
         <div class="form-grid">
           <div class="row-between">
             <div style="flex:1;min-width:220px;">
-              <input id="tx-search-input" class="input" placeholder="Tìm theo nội dung, số tiền, ngày (dd/mm/yyyy), danh mục, ghi chú..." value="${escapeHTML(ui.txSearch)}" />
+              <input id="tx-search-input" class="input" placeholder="Tìm theo nội dung, tên quỹ, số tiền, ngày..." value="${escapeHTML(ui.txSearch)}" />
             </div>
             <div class="row-wrap">
-              <button type="button" class="btn btn-outline btn-sm" id="tx-reset-filters">Xóa bộ lọc</button>
-              <button type="button" class="btn btn-primary btn-sm" id="tx-add-btn">${icon('plus', 14)} Thêm giao dịch</button>
+              <button type="button" class="btn btn-outline btn-sm" id="tx-reset-filters">Đặt lại</button>
+              <button type="button" class="btn btn-primary btn-sm" id="tx-add-btn">${icon('plus', 14)} Ghi giao dịch</button>
             </div>
           </div>
 
-          <div class="grid grid-4" style="gap:10px;">
-            <select id="tx-filter-type" class="select">
-              <option value="all" ${ui.txType === 'all' ? 'selected' : ''}>Tất cả loại giao dịch</option>
-              ${Object.entries(TX_TYPE_LABELS)
-                .map(([k, v]) => `<option value="${k}" ${ui.txType === k ? 'selected' : ''}>${v}</option>`)
+          <div class="grid grid-3" style="gap:10px;">
+            <select id="tx-filter-fund" class="select">
+              <option value="all" ${ui.txFundId === 'all' ? 'selected' : ''}>Tất cả các quỹ</option>
+              ${state.funds
+                .filter((f) => !f.parentId)
+                .map((p) => {
+                  const subs = state.funds.filter((s) => s.parentId === p.id);
+                  if (subs.length === 0) {
+                    return `<option value="${p.id}" ${ui.txFundId === p.id ? 'selected' : ''}>${escapeHTML(p.name)}</option>`;
+                  }
+                  return `
+                    <optgroup label="${escapeHTML(p.name)}">
+                      <option value="${p.id}" ${ui.txFundId === p.id ? 'selected' : ''}>${escapeHTML(p.name)} (cả nhóm)</option>
+                      ${subs.map((s) => `<option value="${s.id}" ${ui.txFundId === s.id ? 'selected' : ''}>↳ ${escapeHTML(s.name)}</option>`).join('')}
+                    </optgroup>
+                  `;
+                })
                 .join('')}
             </select>
 
-            <select id="tx-filter-fund" class="select">
-              <option value="all" ${ui.txFundId === 'all' ? 'selected' : ''}>Tất cả các quỹ</option>
-              ${state.funds.map((f) => `<option value="${f.id}" ${ui.txFundId === f.id ? 'selected' : ''}>${escapeHTML(f.name)}</option>`).join('')}
-            </select>
-
-            <select id="tx-filter-cat" class="select">
-              <option value="all" ${ui.txCategoryId === 'all' ? 'selected' : ''}>Tất cả danh mục</option>
-              ${state.categories.map((c) => `<option value="${c.id}" ${ui.txCategoryId === c.id ? 'selected' : ''}>${escapeHTML(c.name)} (${c.type === 'income' ? 'Thu' : 'Chi'})</option>`).join('')}
+            <select id="tx-filter-type" class="select">
+              <option value="all" ${ui.txType === 'all' ? 'selected' : ''}>Tất cả loại</option>
+              ${Object.entries(TX_TYPE_LABELS)
+                .map(([k, v]) => `<option value="${k}" ${ui.txType === k ? 'selected' : ''}>${v}</option>`)
+                .join('')}
             </select>
 
             <select id="tx-filter-sort" class="select">
@@ -212,32 +216,28 @@ export function renderTransactionsView(root) {
 
           <div class="row-wrap" style="gap:10px;">
             <div class="row-wrap" style="gap:6px;">
-              <span class="field-label">Từ ngày:</span>
-              <input id="tx-date-start" type="date" class="input" style="width:auto;" value="${escapeHTML(ui.txDateStart)}" />
+              <span class="field-label">Từ:</span>
+              <input id="tx-date-start" type="date" class="input" style="width:auto;padding:6px 10px;" value="${escapeHTML(ui.txDateStart)}" />
             </div>
             <div class="row-wrap" style="gap:6px;">
-              <span class="field-label">Đến ngày:</span>
-              <input id="tx-date-end" type="date" class="input" style="width:auto;" value="${escapeHTML(ui.txDateEnd)}" />
+              <span class="field-label">Đến:</span>
+              <input id="tx-date-end" type="date" class="input" style="width:auto;padding:6px 10px;" value="${escapeHTML(ui.txDateEnd)}" />
             </div>
           </div>
         </div>
       </div>
 
-      <div class="grid grid-4" style="gap:10px;">
+      <div class="grid grid-3" style="gap:10px;">
         <div class="kpi-card" style="padding:11px 14px;">
-          <span class="kpi-label">Số giao dịch khớp</span>
-          <strong class="tabular-nums" style="font-size:17px;">${filtered.length}</strong>
-        </div>
-        <div class="kpi-card" style="padding:11px 14px;">
-          <span class="kpi-label">Tổng thu (đang lọc)</span>
+          <span class="kpi-label">Tổng thu (${filtered.length} GD)</span>
           <strong class="tabular-nums text-income" style="font-size:17px;">+${formatVND(sumIncome)}</strong>
         </div>
         <div class="kpi-card" style="padding:11px 14px;">
-          <span class="kpi-label">Tổng chi (đang lọc)</span>
+          <span class="kpi-label">Tổng chi</span>
           <strong class="tabular-nums text-expense" style="font-size:17px;">-${formatVND(sumExpense)}</strong>
         </div>
         <div class="kpi-card" style="padding:11px 14px;">
-          <span class="kpi-label">Chênh lệch thu – chi</span>
+          <span class="kpi-label">Chênh lệch</span>
           <strong class="tabular-nums ${sumIncome - sumExpense >= 0 ? 'text-income' : 'text-expense'}" style="font-size:17px;">${formatVND(sumIncome - sumExpense, { signed: true })}</strong>
         </div>
       </div>
@@ -264,7 +264,6 @@ export function renderTransactionsView(root) {
 
   root.querySelector('#tx-filter-type')?.addEventListener('change', (e) => { ui.txType = e.target.value; renderTransactionsView(root); });
   root.querySelector('#tx-filter-fund')?.addEventListener('change', (e) => { ui.txFundId = e.target.value; renderTransactionsView(root); });
-  root.querySelector('#tx-filter-cat')?.addEventListener('change', (e) => { ui.txCategoryId = e.target.value; renderTransactionsView(root); });
   root.querySelector('#tx-filter-sort')?.addEventListener('change', (e) => { ui.txSort = e.target.value; renderTransactionsView(root); });
   root.querySelector('#tx-date-start')?.addEventListener('change', (e) => { ui.txDateStart = e.target.value; renderTransactionsView(root); });
   root.querySelector('#tx-date-end')?.addEventListener('change', (e) => { ui.txDateEnd = e.target.value; renderTransactionsView(root); });
@@ -273,7 +272,6 @@ export function renderTransactionsView(root) {
     ui.txSearch = '';
     ui.txType = 'all';
     ui.txFundId = 'all';
-    ui.txCategoryId = 'all';
     ui.txDateStart = '';
     ui.txDateEnd = '';
     ui.txSort = 'date_desc';
@@ -295,13 +293,13 @@ export function renderTransactionsView(root) {
       if (!tx) return;
       const ok = await confirmDialog({
         title: 'Xóa giao dịch',
-        message: `Bạn có chắc muốn xóa giao dịch "${tx.title}" (${formatVND(Math.abs(tx.amount))})? Hệ thống sẽ tự động tính lại số dư và báo cáo.`,
+        message: `Xóa giao dịch "${tx.title}" (${formatVND(Math.abs(tx.amount))})?`,
         confirmText: 'Xóa',
         danger: true
       });
       if (ok) {
         await deleteTransaction(tx.id);
-        showToast('Đã xóa giao dịch và tính lại toàn bộ số dư.', 'success');
+        showToast('Đã xóa giao dịch.', 'success');
       }
     }
   });

@@ -1,15 +1,16 @@
 /**
  * Export & Import Module:
- * - Excel (.xlsx) multi-sheet export & smart import (powered by local SheetJS)
- * - Clean A4 PDF financial report (native UTF-8 Vietnamese print layout)
+ * - Excel (.xlsx) export & smart import organized by user-named Funds
+ * - Clean A4 PDF financial report
  * - Full JSON backup & restore
  */
 
-import { APP_VERSION } from './constants.js';
+import { APP_VERSION, COLOR_PALETTE } from './constants.js';
 import { exportFullData } from './db.js';
 import {
   computeFundBalances,
   computePeriodSummary,
+  getFundDisplayName,
   sortTransactionsNewest
 } from './financeEngine.js';
 import { computeMonthlyAnalysis } from './analytics.js';
@@ -35,39 +36,44 @@ function ensureXLSX() {
   return window.XLSX;
 }
 
-/**
- * Export complete financial data to multi-sheet .xlsx workbook.
- */
 export function exportToExcel(state) {
   const XLSX = ensureXLSX();
   const wb = XLSX.utils.book_new();
   const fundState = computeFundBalances(state.funds, state.transactions);
   const fundMap = new Map(state.funds.map((f) => [f.id, f]));
-  const catMap = new Map(state.categories.map((c) => [c.id, c]));
 
   // Sheet 1: Tong_Quan
   const overviewRows = [
-    ['BÁO CÁO QUẢN LÝ TÀI CHÍNH CÁ NHÂN — SỔ TÀI CHÍNH'],
+    ['BÁO CÁO TÀI CHÍNH CÁ NHÂN — SỔ TÀI CHÍNH'],
     ['Ngày xuất báo cáo', formatDateVN(toDateStr())],
-    ['Phiên bản ứng dụng', APP_VERSION],
-    ['Tổng tài sản tất cả quỹ (VNĐ)', fundState.totalBalance],
-    ['Số lượng quỹ', state.funds.length],
+    ['Phiên bản', APP_VERSION],
+    ['Tổng số dư các quỹ (VNĐ)', fundState.totalBalance],
+    ['Số lượng quỹ lớn', fundState.parentList.length],
     ['Tổng số giao dịch', state.transactions.length],
     [],
-    ['Tên quỹ', 'Phân loại', 'Số dư ban đầu (VNĐ)', 'Tổng thu (VNĐ)', 'Tổng chi (VNĐ)', 'Số dư hiện tại (VNĐ)']
+    ['Tên quỹ', 'Thuộc quỹ lớn', 'Số tiền ban đầu / phân bổ (VNĐ)', 'Tổng thu (VNĐ)', 'Tổng chi (VNĐ)', 'Số dư hiện tại (VNĐ)']
   ];
-  for (const item of fundState.list) {
+  for (const p of fundState.parentList) {
     overviewRows.push([
-      item.fund.name,
-      item.fund.fundType,
-      item.initialBalance,
-      item.income,
-      item.expense,
-      item.currentBalance
+      p.fund.name,
+      '(Quỹ lớn)',
+      p.initialBalance,
+      p.groupIncome,
+      p.groupExpense,
+      p.groupBalance
     ]);
+    for (const c of p.children) {
+      overviewRows.push([
+        `  ↳ ${c.fund.name}`,
+        p.fund.name,
+        c.allocated,
+        c.income,
+        c.expense,
+        c.currentBalance
+      ]);
+    }
   }
-  const wsOverview = XLSX.utils.aoa_to_sheet(overviewRows);
-  XLSX.utils.book_append_sheet(wb, wsOverview, 'Tong_Quan');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(overviewRows), 'Tong_Quan');
 
   // Sheet 2: Giao_Dich (Income & Expense)
   const txRows = sortTransactionsNewest(
@@ -77,19 +83,20 @@ export function exportToExcel(state) {
     'Ngày': tx.date,
     'Giờ': tx.time || '',
     'Loại': tx.type === 'income' ? 'Thu' : 'Chi',
+    'Quỹ': getFundDisplayName(fundMap.get(tx.fundId), fundMap),
     'Số tiền (VNĐ)': tx.amount,
     'Nội dung': tx.title || '',
-    'Danh mục': catMap.get(tx.categoryId)?.name || '',
-    'Quỹ': fundMap.get(tx.fundId)?.name || '',
-    'Lý do / Nguồn thu': tx.reason || '',
-    'Ghi chú': tx.note || ''
+    'Ghi chú': tx.note || tx.reason || ''
   }));
-  const wsTx = XLSX.utils.json_to_sheet(
-    txRows.length
-      ? txRows
-      : [{ 'ID': '', 'Ngày': '', 'Giờ': '', 'Loại': '', 'Số tiền (VNĐ)': '', 'Nội dung': '', 'Danh mục': '', 'Quỹ': '', 'Lý do / Nguồn thu': '', 'Ghi chú': '' }]
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet(
+      txRows.length
+        ? txRows
+        : [{ 'ID': '', 'Ngày': '', 'Giờ': '', 'Loại': '', 'Quỹ': '', 'Số tiền (VNĐ)': '', 'Nội dung': '', 'Ghi chú': '' }]
+    ),
+    'Giao_Dich'
   );
-  XLSX.utils.book_append_sheet(wb, wsTx, 'Giao_Dich');
 
   // Sheet 3: Chuyen_Quy_Dieu_Chinh
   const moveRows = sortTransactionsNewest(
@@ -103,62 +110,43 @@ export function exportToExcel(state) {
     'Từ quỹ': tx.type === 'transfer' ? (fundMap.get(tx.fromFundId)?.name || '') : (fundMap.get(tx.fundId)?.name || ''),
     'Đến quỹ': tx.type === 'transfer' ? (fundMap.get(tx.toFundId)?.name || '') : '',
     'Nội dung': tx.title || '',
-    'Lý do': tx.reason || '',
-    'Ghi chú': tx.note || ''
-  }));
-  const wsMoves = XLSX.utils.json_to_sheet(
-    moveRows.length
-      ? moveRows
-      : [{ 'ID': '', 'Ngày': '', 'Giờ': '', 'Loại': '', 'Số tiền (VNĐ)': '', 'Từ quỹ': '', 'Đến quỹ': '', 'Nội dung': '', 'Lý do': '', 'Ghi chú': '' }]
-  );
-  XLSX.utils.book_append_sheet(wb, wsMoves, 'Chuyen_Quy_Dieu_Chinh');
-
-  // Sheet 4: Quy_Tai_Chinh
-  const fundRows = state.funds.map((f) => ({
-    'ID': f.id,
-    'Tên quỹ': f.name,
-    'Phân loại': f.fundType || 'other',
-    'Số tiền ban đầu (VNĐ)': f.initialBalance || 0,
-    'Ngày bắt đầu': f.startDate || toDateStr(),
-    'Mục đích': f.purpose || '',
-    'Ghi chú': f.note || '',
-    'Màu': f.color || '#0d9488',
-    'Biểu tượng': f.icon || 'wallet'
-  }));
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(fundRows), 'Quy_Tai_Chinh');
-
-  // Sheet 5: Ngan_Sach
-  const budgetRows = state.budgets.map((b) => ({
-    'ID': b.id,
-    'Tháng': b.month,
-    'Danh mục': catMap.get(b.categoryId)?.name || b.categoryId,
-    'Hạn mức (VNĐ)': b.limit
+    'Ghi chú': tx.note || tx.reason || ''
   }));
   XLSX.utils.book_append_sheet(
     wb,
     XLSX.utils.json_to_sheet(
-      budgetRows.length ? budgetRows : [{ 'ID': '', 'Tháng': '', 'Danh mục': '', 'Hạn mức (VNĐ)': '' }]
+      moveRows.length
+        ? moveRows
+        : [{ 'ID': '', 'Ngày': '', 'Giờ': '', 'Loại': '', 'Số tiền (VNĐ)': '', 'Từ quỹ': '', 'Đến quỹ': '', 'Nội dung': '', 'Ghi chú': '' }]
     ),
-    'Ngan_Sach'
+    'Chuyen_Quy_Dieu_Chinh'
   );
 
-  // Sheet 6: Danh_Muc
-  const catRows = state.categories.map((c) => ({
-    'ID': c.id,
-    'Tên danh mục': c.name,
-    'Loại': c.type === 'income' ? 'Thu' : 'Chi',
-    'Màu': c.color,
-    'Biểu tượng': c.icon
+  // Sheet 4: Quy_Tai_Chinh
+  const fundRows = state.funds.map((f) => ({
+    'ID': f.id,
+    'ParentID': f.parentId || '',
+    'Quỹ lớn': f.parentId ? (fundMap.get(f.parentId)?.name || '') : '',
+    'Tên quỹ': f.name,
+    'Số tiền ban đầu (VNĐ)': f.initialBalance || 0,
+    'Hạn mức chi/tháng (VNĐ)': f.monthlyLimit || 0,
+    'Ngày bắt đầu': f.startDate || toDateStr(),
+    'Ghi chú': f.note || f.purpose || '',
+    'Màu': f.color || '#0f766e'
   }));
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(catRows), 'Danh_Muc');
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet(
+      fundRows.length
+        ? fundRows
+        : [{ 'ID': '', 'ParentID': '', 'Quỹ lớn': '', 'Tên quỹ': '', 'Số tiền ban đầu (VNĐ)': '', 'Hạn mức chi/tháng (VNĐ)': '', 'Ngày bắt đầu': '', 'Ghi chú': '', 'Màu': '' }]
+    ),
+    'Quy_Tai_Chinh'
+  );
 
-  const filename = `SoTaiChinh_BaoCao_${toDateStr()}.xlsx`;
-  XLSX.writeFile(wb, filename);
+  XLSX.writeFile(wb, `SoTaiChinh_BaoCao_${toDateStr()}.xlsx`);
 }
 
-/**
- * Download a clean Excel import template.
- */
 export function downloadExcelTemplate() {
   const XLSX = ensureXLSX();
   const wb = XLSX.utils.book_new();
@@ -167,22 +155,18 @@ export function downloadExcelTemplate() {
       'Ngày': toDateStr(),
       'Giờ': '08:30',
       'Loại': 'Thu',
+      'Quỹ': 'Tên quỹ của bạn 1',
       'Số tiền (VNĐ)': 15000000,
       'Nội dung': 'Nhận lương tháng',
-      'Danh mục': 'Lương',
-      'Quỹ': 'Quỹ lương',
-      'Lý do / Nguồn thu': 'Công ty trả lương',
-      'Ghi chú': 'Dòng mẫu — bạn có thể xóa và thay bằng dữ liệu thật'
+      'Ghi chú': 'Dòng mẫu — bạn có thể đổi tên quỹ tùy ý'
     },
     {
       'Ngày': toDateStr(),
       'Giờ': '12:00',
       'Loại': 'Chi',
-      'Số tiền (VNĐ)': 45000,
+      'Quỹ': 'Tên quỹ của bạn 2',
+      'Số tiền (VNĐ)': 50000,
       'Nội dung': 'Ăn trưa',
-      'Danh mục': 'Ăn uống',
-      'Quỹ': 'Quỹ tiền mặt',
-      'Lý do / Nguồn thu': 'Sinh hoạt hằng ngày',
       'Ghi chú': ''
     }
   ];
@@ -193,7 +177,6 @@ export function downloadExcelTemplate() {
 function normalizeExcelDate(val) {
   if (!val) return '';
   if (typeof val === 'number') {
-    // Excel serial date
     const utcDays = Math.floor(val - 25569);
     const d = new Date(utcDays * 86400 * 1000);
     return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
@@ -208,9 +191,6 @@ function normalizeExcelDate(val) {
   return '';
 }
 
-/**
- * Parse an uploaded .xlsx file into a structured payload compatible with restoreFromBackup().
- */
 export async function parseExcelImportFile(file, existingState) {
   const XLSX = ensureXLSX();
   const buffer = await file.arrayBuffer();
@@ -220,7 +200,6 @@ export async function parseExcelImportFile(file, existingState) {
   const fundByName = new Map();
   const fundById = new Map();
 
-  // Seed lookup maps from existing funds
   for (const f of existingState.funds) {
     fundById.set(f.id, f);
     fundByName.set(f.name.trim().toLowerCase(), f);
@@ -231,22 +210,23 @@ export async function parseExcelImportFile(file, existingState) {
     if (!key) {
       if (existingState.funds[0]) return existingState.funds[0];
       if (funds[0]) return funds[0];
-      return ensureFund('Quỹ tiền mặt');
+      return ensureFund('Quỹ chính');
     }
     if (fundById.has(key)) return fundById.get(key);
     const byName = fundByName.get(key.toLowerCase());
     if (byName) return byName;
 
+    const colorIdx = (existingState.funds.length + funds.length) % COLOR_PALETTE.length;
     const created = {
       id: (rawRow && rawRow['ID']) || generateId('fund'),
+      parentId: (rawRow && rawRow['ParentID']) || null,
       name: key,
-      fundType: (rawRow && rawRow['Phân loại']) || 'other',
       initialBalance: parseVND(rawRow ? rawRow['Số tiền ban đầu (VNĐ)'] : 0, true),
+      monthlyLimit: Math.max(0, parseVND(rawRow ? rawRow['Hạn mức chi/tháng (VNĐ)'] : 0, false)),
       startDate: normalizeExcelDate(rawRow && rawRow['Ngày bắt đầu']) || toDateStr(),
-      purpose: String((rawRow && rawRow['Mục đích']) || '').trim(),
-      note: String((rawRow && rawRow['Ghi chú']) || '').trim(),
-      color: (rawRow && rawRow['Màu']) || '#0d9488',
-      icon: (rawRow && rawRow['Biểu tượng']) || 'wallet',
+      note: String((rawRow && (rawRow['Ghi chú'] || rawRow['Mục đích'])) || '').trim(),
+      color: (rawRow && rawRow['Màu']) || COLOR_PALETTE[colorIdx],
+      icon: 'wallet',
       createdAt: new Date().toISOString()
     };
     funds.push(created);
@@ -255,81 +235,36 @@ export async function parseExcelImportFile(file, existingState) {
     return created;
   };
 
-  // Parse Quy_Tai_Chinh sheet if present
   if (wb.SheetNames.includes('Quy_Tai_Chinh')) {
     const rows = XLSX.utils.sheet_to_json(wb.Sheets['Quy_Tai_Chinh']);
     for (const r of rows) {
       if (!r['Tên quỹ']) continue;
+      const colorIdx = (existingState.funds.length + funds.length) % COLOR_PALETTE.length;
       const created = {
-        id: r['ID'] || generateId('fund'),
+        id: r['ID'] || generateId(r['ParentID'] ? 'subfund' : 'fund'),
+        parentId: r['ParentID'] || null,
         name: String(r['Tên quỹ']).trim(),
-        fundType: r['Phân loại'] || 'other',
         initialBalance: parseVND(r['Số tiền ban đầu (VNĐ)'] ?? 0, true),
+        monthlyLimit: Math.max(0, parseVND(r['Hạn mức chi/tháng (VNĐ)'] ?? 0, false)),
         startDate: normalizeExcelDate(r['Ngày bắt đầu']) || toDateStr(),
-        purpose: String(r['Mục đích'] || '').trim(),
-        note: String(r['Ghi chú'] || '').trim(),
-        color: r['Màu'] || '#0d9488',
-        icon: r['Biểu tượng'] || 'wallet',
+        note: String(r['Ghi chú'] || r['Mục đích'] || '').trim(),
+        color: r['Màu'] || COLOR_PALETTE[colorIdx],
+        icon: 'wallet',
         createdAt: new Date().toISOString()
       };
       funds.push(created);
       fundById.set(created.id, created);
       fundByName.set(created.name.toLowerCase(), created);
     }
-  }
-
-  // Categories
-  const categories = [...existingState.categories];
-  const catByKey = new Map();
-  for (const c of categories) {
-    catByKey.set(`${c.type}:${c.name.trim().toLowerCase()}`, c);
-  }
-
-  if (wb.SheetNames.includes('Danh_Muc')) {
-    const rows = XLSX.utils.sheet_to_json(wb.Sheets['Danh_Muc']);
-    for (const r of rows) {
-      if (!r['Tên danh mục']) continue;
-      const type = String(r['Loại'] || '').toLowerCase().includes('thu') ? 'income' : 'expense';
-      const name = String(r['Tên danh mục']).trim();
-      const k = `${type}:${name.toLowerCase()}`;
-      if (!catByKey.has(k)) {
-        const c = {
-          id: r['ID'] || generateId(type === 'income' ? 'cat_inc' : 'cat_exp'),
-          name,
-          type,
-          color: r['Màu'] || '#0d9488',
-          icon: r['Biểu tượng'] || 'tag',
-          isDefault: false,
-          sortOrder: categories.length + 1
-        };
-        categories.push(c);
-        catByKey.set(k, c);
+    // Also map "Parent › Sub" display names for easy lookup when parsing transactions
+    for (const f of funds) {
+      if (f.parentId && fundById.has(f.parentId)) {
+        const p = fundById.get(f.parentId);
+        fundByName.set(`${p.name} › ${f.name}`.toLowerCase(), f);
       }
     }
   }
 
-  const ensureCategory = (name, type) => {
-    const clean = String(name || '').trim();
-    if (!clean) {
-      return categories.find((c) => c.id === (type === 'income' ? 'cat_inc_other' : 'cat_exp_other')) || categories[0];
-    }
-    const k = `${type}:${clean.toLowerCase()}`;
-    if (catByKey.has(k)) return catByKey.get(k);
-    const c = {
-      id: generateId(type === 'income' ? 'cat_inc' : 'cat_exp'),
-      name: clean,
-      type,
-      color: type === 'income' ? '#10b981' : '#f97316',
-      icon: type === 'income' ? 'coins' : 'tag',
-      isDefault: false,
-      sortOrder: categories.length + 1
-    };
-    categories.push(c);
-    catByKey.set(k, c);
-    return c;
-  };
-
-  // Transactions sheet
   const transactions = [];
   const txSheetName = wb.SheetNames.includes('Giao_Dich') ? 'Giao_Dich' : wb.SheetNames[0];
   if (txSheetName) {
@@ -341,8 +276,7 @@ export async function parseExcelImportFile(file, existingState) {
       if (!date || amount <= 0 || !rawType) continue;
 
       const type = rawType.includes('thu') || rawType === 'income' ? 'income' : 'expense';
-      const fund = ensureFund(r['Quỹ'] || r['Quy'] || r['Fund']);
-      const cat = ensureCategory(r['Danh mục'] || r['Danh muc'] || r['Category'], type);
+      const fund = ensureFund(r['Quỹ'] || r['Quy'] || r['Fund'] || r['Danh mục']);
 
       transactions.push({
         id: r['ID'] || generateId('tx'),
@@ -353,16 +287,14 @@ export async function parseExcelImportFile(file, existingState) {
         fundId: fund.id,
         fromFundId: null,
         toFundId: null,
-        categoryId: cat.id,
-        title: String(r['Nội dung'] || r['Noi dung'] || cat.name).trim(),
-        reason: String(r['Lý do / Nguồn thu'] || r['Lý do'] || '').trim(),
-        note: String(r['Ghi chú'] || '').trim(),
+        categoryId: null,
+        title: String(r['Nội dung'] || r['Noi dung'] || fund.name).trim(),
+        note: String(r['Ghi chú'] || r['Lý do / Nguồn thu'] || '').trim(),
         createdAt: new Date().toISOString()
       });
     }
   }
 
-  // Transfers & Adjustments sheet
   if (wb.SheetNames.includes('Chuyen_Quy_Dieu_Chinh')) {
     const rows = XLSX.utils.sheet_to_json(wb.Sheets['Chuyen_Quy_Dieu_Chinh']);
     for (const r of rows) {
@@ -386,9 +318,8 @@ export async function parseExcelImportFile(file, existingState) {
           fromFundId: fromF.id,
           toFundId: toF.id,
           categoryId: null,
-          title: String(r['Nội dung'] || `Chuyển từ ${fromF.name} sang ${toF.name}`).trim(),
-          reason: String(r['Lý do'] || '').trim(),
-          note: String(r['Ghi chú'] || '').trim(),
+          title: String(r['Nội dung'] || `Chuyển ${fromF.name} → ${toF.name}`).trim(),
+          note: String(r['Ghi chú'] || r['Lý do'] || '').trim(),
           createdAt: new Date().toISOString()
         });
       } else if (rawType.includes('điều') || rawType === 'adjustment') {
@@ -406,30 +337,10 @@ export async function parseExcelImportFile(file, existingState) {
           toFundId: null,
           categoryId: null,
           title: String(r['Nội dung'] || `Điều chỉnh số dư ${f.name}`).trim(),
-          reason: String(r['Lý do'] || '').trim(),
-          note: String(r['Ghi chú'] || '').trim(),
+          note: String(r['Ghi chú'] || r['Lý do'] || '').trim(),
           createdAt: new Date().toISOString()
         });
       }
-    }
-  }
-
-  // Budgets sheet
-  const budgets = [];
-  if (wb.SheetNames.includes('Ngan_Sach')) {
-    const rows = XLSX.utils.sheet_to_json(wb.Sheets['Ngan_Sach']);
-    for (const r of rows) {
-      const month = String(r['Tháng'] || '').trim();
-      const limit = parseVND(r['Hạn mức (VNĐ)'] ?? 0, false);
-      if (!/^\d{4}-\d{2}$/.test(month) || limit <= 0) continue;
-      const cat = ensureCategory(r['Danh mục'], 'expense');
-      budgets.push({
-        id: r['ID'] || `budget_${month}_${cat.id}`,
-        month,
-        categoryId: cat.id,
-        limit,
-        updatedAt: new Date().toISOString()
-      });
     }
   }
 
@@ -441,36 +352,27 @@ export async function parseExcelImportFile(file, existingState) {
     importedFromExcel: true,
     data: {
       funds: finalFunds,
-      categories,
+      categories: [],
       transactions,
-      budgets
+      budgets: []
     }
   };
 }
 
-/**
- * Export lossless JSON backup file.
- */
 export async function exportJSONBackup() {
   const payload = await exportFullData();
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
-  const filename = `SoTaiChinh_SaoLuu_${toDateStr()}.json`;
-  downloadBlob(blob, filename);
+  downloadBlob(blob, `SoTaiChinh_SaoLuu_${toDateStr()}.json`);
   return payload;
 }
 
-/**
- * Clean A4 Vietnamese PDF Financial Report (via native browser Print -> Save as PDF).
- * Renders crisp UTF-8 Vietnamese diacritics, KPIs, funds, categories, insights, and ledger.
- */
 export function exportPDFReport(state, { title, startDate, endDate, monthStr = toMonthStr() } = {}) {
   const container = document.getElementById('print-report-root');
   if (!container) return;
 
   const fundState = computeFundBalances(state.funds, state.transactions);
-  const summary = computePeriodSummary(state.transactions, state.categories, startDate, endDate);
+  const summary = computePeriodSummary(state.transactions, state.funds, startDate, endDate);
   const analysis = computeMonthlyAnalysis(state, monthStr);
-  const catMap = new Map(state.categories.map((c) => [c.id, c]));
   const fundMap = new Map(state.funds.map((f) => [f.id, f]));
 
   const periodTxs = sortTransactionsNewest(
@@ -481,17 +383,17 @@ export function exportPDFReport(state, { title, startDate, endDate, monthStr = t
     <div class="print-header">
       <div>
         <h1>${escapeHTML(title || `Báo cáo tài chính ${formatMonthVN(monthStr)}`)}</h1>
-        <div class="print-meta">Sổ Tài Chính — Ứng dụng Quản Lý Tài Chính Cá Nhân</div>
+        <div class="print-meta">Sổ Tài Chính — Quản lý theo quỹ cá nhân</div>
       </div>
       <div class="print-meta" style="text-align:right;">
-        <div>Kỳ báo cáo: <strong>${formatDateVN(startDate)} – ${formatDateVN(endDate)}</strong></div>
+        <div>Kỳ: <strong>${formatDateVN(startDate)} – ${formatDateVN(endDate)}</strong></div>
         <div>Ngày xuất: ${formatDateVN(toDateStr())}</div>
       </div>
     </div>
 
     <div class="print-kpi-grid">
       <div class="print-kpi">
-        <div class="print-kpi-label">Tổng tài sản các quỹ</div>
+        <div class="print-kpi-label">Tổng số dư các quỹ</div>
         <div class="print-kpi-value">${formatVND(fundState.totalBalance)}</div>
       </div>
       <div class="print-kpi">
@@ -503,20 +405,20 @@ export function exportPDFReport(state, { title, startDate, endDate, monthStr = t
         <div class="print-kpi-value print-out">-${formatVND(summary.expense)}</div>
       </div>
       <div class="print-kpi">
-        <div class="print-kpi-label">Còn lại / Tỷ lệ tiết kiệm</div>
-        <div class="print-kpi-value">${formatVND(summary.net, { signed: true })} (${summary.savingsRate !== null ? formatPercent(summary.savingsRate, 1) : '—'})</div>
+        <div class="print-kpi-label">Chênh lệch</div>
+        <div class="print-kpi-value">${formatVND(summary.net, { signed: true })}</div>
       </div>
     </div>
 
     <div class="print-section">
-      <h2>1. Nhận xét &amp; Đánh giá tự động</h2>
+      <h2>1. Tóm tắt đánh giá</h2>
       <ul class="print-comment-list">
         ${analysis.comments.map((c) => `<li>${escapeHTML(c.text)}</li>`).join('')}
       </ul>
     </div>
 
     <div class="print-section">
-      <h2>2. Tình trạng các quỹ tài chính</h2>
+      <h2>2. Tình trạng các quỹ</h2>
       <table class="print-table">
         <thead>
           <tr>
@@ -528,16 +430,29 @@ export function exportPDFReport(state, { title, startDate, endDate, monthStr = t
           </tr>
         </thead>
         <tbody>
-          ${fundState.list
+          ${fundState.parentList
             .map(
-              (item) => `
+              (p) => `
                 <tr>
-                  <td>${escapeHTML(item.fund.name)}</td>
-                  <td class="print-right">${formatVND(item.initialBalance)}</td>
-                  <td class="print-right print-in">+${formatVND(item.income)}</td>
-                  <td class="print-right print-out">-${formatVND(item.expense)}</td>
-                  <td class="print-right"><strong>${formatVND(item.currentBalance)}</strong></td>
+                  <td><strong>${escapeHTML(p.fund.name)}</strong></td>
+                  <td class="print-right">${formatVND(p.initialBalance)}</td>
+                  <td class="print-right print-in">+${formatVND(p.groupIncome)}</td>
+                  <td class="print-right print-out">-${formatVND(p.groupExpense)}</td>
+                  <td class="print-right"><strong>${formatVND(p.groupBalance)}</strong></td>
                 </tr>
+                ${p.children
+                  .map(
+                    (c) => `
+                      <tr>
+                        <td style="padding-left:20px;">↳ ${escapeHTML(c.fund.name)}</td>
+                        <td class="print-right">${formatVND(c.allocated)}</td>
+                        <td class="print-right print-in">+${formatVND(c.income)}</td>
+                        <td class="print-right print-out">-${formatVND(c.expense)}</td>
+                        <td class="print-right">${formatVND(c.currentBalance)}</td>
+                      </tr>
+                    `
+                  )
+                  .join('')}
               `
             )
             .join('')}
@@ -549,12 +464,12 @@ export function exportPDFReport(state, { title, startDate, endDate, monthStr = t
       summary.expenseBreakdown.length > 0
         ? `
           <div class="print-section">
-            <h2>3. Phân bổ chi tiêu theo danh mục</h2>
+            <h2>3. Phân bổ chi tiêu theo quỹ</h2>
             <table class="print-table">
               <thead>
                 <tr>
-                  <th>Danh mục</th>
-                  <th class="print-right">Số tiền đã chi</th>
+                  <th>Quỹ</th>
+                  <th class="print-right">Đã chi</th>
                   <th class="print-right">Tỷ trọng</th>
                 </tr>
               </thead>
@@ -563,7 +478,7 @@ export function exportPDFReport(state, { title, startDate, endDate, monthStr = t
                   .map(
                     (b) => `
                       <tr>
-                        <td>${escapeHTML(b.category.name)}</td>
+                        <td>${escapeHTML(b.fund.displayName || b.fund.name)}</td>
                         <td class="print-right print-out">${formatVND(b.amount)}</td>
                         <td class="print-right">${formatPercent(b.percent, 1)}</td>
                       </tr>
@@ -578,7 +493,7 @@ export function exportPDFReport(state, { title, startDate, endDate, monthStr = t
     }
 
     <div class="print-section">
-      <h2>4. Chi tiết giao dịch trong kỳ (${periodTxs.length} giao dịch)</h2>
+      <h2>4. Chi tiết giao dịch (${periodTxs.length} giao dịch)</h2>
       ${
         periodTxs.length > 0
           ? `
@@ -588,7 +503,7 @@ export function exportPDFReport(state, { title, startDate, endDate, monthStr = t
                   <th>Ngày</th>
                   <th>Loại</th>
                   <th>Nội dung</th>
-                  <th>Danh mục / Quỹ</th>
+                  <th>Quỹ</th>
                   <th class="print-right">Số tiền</th>
                 </tr>
               </thead>
@@ -605,8 +520,8 @@ export function exportPDFReport(state, { title, startDate, endDate, monthStr = t
                         : 'Điều chỉnh';
                     const detail =
                       tx.type === 'transfer'
-                        ? `${fundMap.get(tx.fromFundId)?.name || ''} → ${fundMap.get(tx.toFundId)?.name || ''}`
-                        : `${catMap.get(tx.categoryId)?.name || 'Điều chỉnh'} (${fundMap.get(tx.fundId)?.name || ''})`;
+                        ? `${getFundDisplayName(fundMap.get(tx.fromFundId), fundMap)} → ${getFundDisplayName(fundMap.get(tx.toFundId), fundMap)}`
+                        : getFundDisplayName(fundMap.get(tx.fundId), fundMap);
                     const amtStr =
                       tx.type === 'income'
                         ? `+${formatVND(tx.amount)}`
@@ -628,7 +543,7 @@ export function exportPDFReport(state, { title, startDate, endDate, monthStr = t
               </tbody>
             </table>
           `
-          : `<p style="font-size:9.5pt;color:#64748b;">Không có giao dịch phát sinh trong khoảng thời gian này.</p>`
+          : `<p style="font-size:9.5pt;color:#64748b;">Không có giao dịch phát sinh trong kỳ này.</p>`
       }
     </div>
   `;

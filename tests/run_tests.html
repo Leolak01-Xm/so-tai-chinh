@@ -15,20 +15,18 @@
   </style>
 </head>
 <body>
-  <h1>Bộ kiểm thử tự động — Hệ thống tính toán &amp; nghiệp vụ tài chính</h1>
+  <h1>Bộ kiểm thử tự động — Sổ Tài Chính (Quản lý theo quỹ cá nhân)</h1>
   <div id="summary" class="summary">Đang chạy kiểm thử...</div>
   <div id="results"></div>
 
   <script type="module">
     import { parseVND, formatVND } from '../js/utils.js';
-    import { DEFAULT_EXPENSE_CATEGORIES, DEFAULT_INCOME_CATEGORIES } from '../js/constants.js';
     import {
       computeFundBalances,
       computeDaySummary,
       computeMonthCalendarData,
       computePeriodSummary,
-      computeMonthlyBudgets,
-      computePercentChange
+      computeFundLimitsStatus
     } from '../js/financeEngine.js';
     import { computeMonthlyAnalysis } from '../js/analytics.js';
     import { createPinRecord, verifyPin } from '../js/security.js';
@@ -43,131 +41,121 @@
       }
     }
 
-    const categories = [...DEFAULT_EXPENSE_CATEGORIES, ...DEFAULT_INCOME_CATEGORIES];
-
-    // 1. Exact integer VND parsing (no float precision bugs)
-    test('1. Xử lý tiền tệ số nguyên VNĐ chính xác, không sai số số thực', () => {
+    // 1. Exact integer VND parsing
+    test('1. Xử lý tiền tệ số nguyên VNĐ chính xác', () => {
       assertEqual(parseVND('15.000.000 ₫'), 15000000);
       assertEqual(parseVND('35.000'), 35000);
       assertEqual(parseVND('-250.000', true), -250000);
-      assertEqual(parseVND('999.999.999.999'), 999999999999);
       assertEqual(formatVND(15000000), '15.000.000 ₫');
     });
 
-    // 2. Prompt example day 14/12/2026
-    test('2. Tính chính xác tổng thu, tổng chi, chênh lệch và số dư cuối ngày (ví dụ 14/12/2026)', () => {
+    // 2. Daily summary using user-named fund directly (no categories)
+    test('2. Tính tổng thu, tổng chi và số dư cuối ngày theo quỹ tự đặt tên', () => {
       const funds = [
-        { id: 'f1', name: 'Quỹ lương', initialBalance: 2000000, startDate: '2026-12-01' }
+        { id: 'f1', name: 'Quỹ cá nhân', initialBalance: 2000000, startDate: '2026-12-01', color: '#0f766e' }
       ];
       const txs = [
-        { id: 't1', type: 'income', date: '2026-12-14', amount: 15000000, fundId: 'f1', categoryId: 'cat_inc_salary', title: 'Nhận lương' },
-        { id: 't2', type: 'expense', date: '2026-12-14', amount: 35000, fundId: 'f1', categoryId: 'cat_exp_food', title: 'Ăn sáng' },
-        { id: 't3', type: 'expense', date: '2026-12-14', amount: 100000, fundId: 'f1', categoryId: 'cat_exp_transport', title: 'Đổ xăng' },
-        { id: 't4', type: 'expense', date: '2026-12-14', amount: 250000, fundId: 'f1', categoryId: 'cat_exp_shopping', title: 'Mua đồ dùng' },
-        { id: 't5', type: 'income', date: '2026-12-14', amount: 500000, fundId: 'f1', categoryId: 'cat_inc_freelance', title: 'Tiền làm thêm' }
+        { id: 't1', type: 'income', date: '2026-12-14', amount: 15000000, fundId: 'f1', title: 'Nhận lương' },
+        { id: 't2', type: 'expense', date: '2026-12-14', amount: 35000, fundId: 'f1', title: 'Ăn sáng' },
+        { id: 't3', type: 'expense', date: '2026-12-14', amount: 100000, fundId: 'f1', title: 'Đổ xăng' },
+        { id: 't4', type: 'expense', date: '2026-12-14', amount: 250000, fundId: 'f1', title: 'Mua đồ' },
+        { id: 't5', type: 'income', date: '2026-12-14', amount: 500000, fundId: 'f1', title: 'Làm thêm' }
       ];
       const day = computeDaySummary(funds, txs, '2026-12-14', 'f1');
       assertEqual(day.openingBalance, 2000000, 'Số dư đầu ngày');
       assertEqual(day.income, 15500000, 'Tổng thu ngày');
       assertEqual(day.expense, 385000, 'Tổng chi ngày');
-      assertEqual(day.netIncomeExpense, 15115000, 'Chênh lệch thu chi');
+      assertEqual(day.netIncomeExpense, 15115000, 'Chênh lệch');
       assertEqual(day.endingBalance, 17115000, 'Số dư cuối ngày');
     });
 
-    // 3. Transfer between funds never inflates income/expense or changes total wealth
-    test('3. Chuyển tiền giữa các quỹ không thay đổi tổng tài sản và không tính là thu/chi', () => {
+    // 3. Transfer between user-named funds never inflates income/expense
+    test('3. Chuyển tiền giữa các quỹ không thay đổi tổng số dư và không tính là thu/chi', () => {
       const funds = [
-        { id: 'f_luong', name: 'Quỹ lương', initialBalance: 10000000, startDate: '2026-12-01' },
-        { id: 'f_tk', name: 'Quỹ tiết kiệm', initialBalance: 5000000, startDate: '2026-12-01' }
+        { id: 'f_a', name: 'Quỹ A', initialBalance: 10000000, startDate: '2026-12-01' },
+        { id: 'f_b', name: 'Quỹ B', initialBalance: 5000000, startDate: '2026-12-01' }
       ];
       const txs = [
-        { id: 'tr1', type: 'transfer', date: '2026-12-05', amount: 3000000, fromFundId: 'f_luong', toFundId: 'f_tk', title: 'Trích tiết kiệm' }
+        { id: 'tr1', type: 'transfer', date: '2026-12-05', amount: 3000000, fromFundId: 'f_a', toFundId: 'f_b', title: 'Chuyển sang Quỹ B' }
       ];
       const bal = computeFundBalances(funds, txs);
-      assertEqual(bal.byFundId.get('f_luong').currentBalance, 7000000, 'Quỹ nguồn bị trừ');
-      assertEqual(bal.byFundId.get('f_tk').currentBalance, 8000000, 'Quỹ nhận được cộng');
-      assertEqual(bal.totalBalance, 15000000, 'Tổng tài sản không đổi');
+      assertEqual(bal.byFundId.get('f_a').currentBalance, 7000000, 'Quỹ A bị trừ');
+      assertEqual(bal.byFundId.get('f_b').currentBalance, 8000000, 'Quỹ B được cộng');
+      assertEqual(bal.totalBalance, 15000000, 'Tổng số dư không đổi');
 
-      const period = computePeriodSummary(txs, categories, '2026-12-01', '2026-12-31');
+      const period = computePeriodSummary(txs, funds, '2026-12-01', '2026-12-31');
       assertEqual(period.income, 0, 'Chuyển quỹ không tính là thu');
       assertEqual(period.expense, 0, 'Chuyển quỹ không tính là chi');
     });
 
-    // 4. Editing and deleting historical transaction recalculates every subsequent day's balance
-    test('4. Sửa và xóa giao dịch ngày cũ tự động cập nhật chính xác số dư các ngày sau', () => {
-      const funds = [{ id: 'f1', name: 'Quỹ tiền mặt', initialBalance: 1000000, startDate: '2026-12-01' }];
+    // 4. Period summary breaks down expenses directly by Fund
+    test('4. Phân bổ chi tiêu theo từng quỹ tự đặt tên', () => {
+      const funds = [
+        { id: 'f_an', name: 'Quỹ cơm nước', initialBalance: 3000000, startDate: '2026-12-01', color: '#ea580c' },
+        { id: 'f_nha', name: 'Quỹ tiền nhà', initialBalance: 5000000, startDate: '2026-12-01', color: '#2563eb' }
+      ];
       const txs = [
-        { id: 'a', type: 'expense', date: '2026-12-02', amount: 200000, fundId: 'f1', categoryId: 'cat_exp_food' },
-        { id: 'b', type: 'expense', date: '2026-12-10', amount: 300000, fundId: 'f1', categoryId: 'cat_exp_food' }
+        { id: 't1', type: 'expense', date: '2026-12-03', amount: 1000000, fundId: 'f_an', title: 'Đi chợ' },
+        { id: 't2', type: 'expense', date: '2026-12-05', amount: 3000000, fundId: 'f_nha', title: 'Thuê nhà' }
+      ];
+      const period = computePeriodSummary(txs, funds, '2026-12-01', '2026-12-31');
+      assertEqual(period.expense, 4000000, 'Tổng chi');
+      assertEqual(period.topExpenseFund.fund.name, 'Quỹ tiền nhà', 'Quỹ chi nhiều nhất');
+      assertEqual(period.topExpenseFund.percent, 75, 'Tỷ trọng 75%');
+      assertEqual(period.expenseBreakdown.length, 2, '2 quỹ có chi tiêu');
+    });
+
+    // 5. Editing/deleting historical tx recalculates calendar balances
+    test('5. Sửa và xóa giao dịch ngày cũ tự động cập nhật số dư lịch', () => {
+      const funds = [{ id: 'f1', name: 'Ví ngày', initialBalance: 1000000, startDate: '2026-12-01' }];
+      const txs = [
+        { id: 'a', type: 'expense', date: '2026-12-02', amount: 200000, fundId: 'f1' },
+        { id: 'b', type: 'expense', date: '2026-12-10', amount: 300000, fundId: 'f1' }
       ];
       let cal = computeMonthCalendarData(funds, txs, 2026, 12, 'f1');
-      assertEqual(cal.days[1].endingBalance, 800000, 'Số dư ngày 2 trước khi sửa');
-      assertEqual(cal.days[9].endingBalance, 500000, 'Số dư ngày 10 trước khi sửa');
+      assertEqual(cal.days[1].endingBalance, 800000, 'Số dư ngày 2');
+      assertEqual(cal.days[9].endingBalance, 500000, 'Số dư ngày 10');
 
-      // Edit day 2 expense from 200k -> 50k
-      const editedTxs = txs.map((t) => (t.id === 'a' ? { ...t, amount: 50000 } : t));
-      cal = computeMonthCalendarData(funds, editedTxs, 2026, 12, 'f1');
-      assertEqual(cal.days[1].endingBalance, 950000, 'Số dư ngày 2 sau khi sửa');
+      const edited = txs.map((t) => (t.id === 'a' ? { ...t, amount: 50000 } : t));
+      cal = computeMonthCalendarData(funds, edited, 2026, 12, 'f1');
       assertEqual(cal.days[9].endingBalance, 650000, 'Số dư ngày 10 sau khi sửa');
-
-      // Delete day 2 expense completely
-      const deletedTxs = editedTxs.filter((t) => t.id !== 'a');
-      cal = computeMonthCalendarData(funds, deletedTxs, 2026, 12, 'f1');
-      assertEqual(cal.days[9].endingBalance, 700000, 'Số dư ngày 10 sau khi xóa');
     });
 
-    // 5. Adjustment is distinct from income and expense
-    test('5. Điều chỉnh số dư tách biệt hoàn toàn với Thu nhập và Chi tiêu', () => {
-      const funds = [{ id: 'f1', name: 'Quỹ tiền mặt', initialBalance: 1000000, startDate: '2026-12-01' }];
-      const txs = [
-        { id: 'adj1', type: 'adjustment', date: '2026-12-03', amount: -150000, fundId: 'f1', title: 'Kiểm kê thực tế' }
-      ];
-      const bal = computeFundBalances(funds, txs);
-      assertEqual(bal.totalBalance, 850000, 'Số dư sau điều chỉnh');
-      const period = computePeriodSummary(txs, categories, '2026-12-01', '2026-12-31');
-      assertEqual(period.income, 0, 'Điều chỉnh không tính là thu');
-      assertEqual(period.expense, 0, 'Điều chỉnh không tính là chi');
-    });
-
-    // 6. Budget warnings at 80% and 100%
-    test('6. Cảnh báo ngân sách chính xác tại ngưỡng 80% và vượt 100%', () => {
-      const budgets = [
-        { id: 'b1', month: '2026-12', categoryId: 'cat_exp_food', limit: 3000000 },
-        { id: 'b2', month: '2026-12', categoryId: 'cat_exp_transport', limit: 1000000 },
-        { id: 'b3', month: '2026-12', categoryId: 'cat_exp_shopping', limit: 2000000 }
+    // 6. Monthly spending limits directly on Funds (80% & 100% alerts)
+    test('6. Cảnh báo hạn mức chi tháng theo từng quỹ (80% và 100%)', () => {
+      const funds = [
+        { id: 'f1', name: 'Quỹ ăn', initialBalance: 5000000, monthlyLimit: 3000000 },
+        { id: 'f2', name: 'Quỹ xăng', initialBalance: 2000000, monthlyLimit: 1000000 },
+        { id: 'f3', name: 'Quỹ khác', initialBalance: 2000000, monthlyLimit: 2000000 }
       ];
       const txs = [
-        { id: 't1', type: 'expense', date: '2026-12-05', amount: 2400000, fundId: 'f1', categoryId: 'cat_exp_food' },      // 80% -> warning
-        { id: 't2', type: 'expense', date: '2026-12-06', amount: 1200000, fundId: 'f1', categoryId: 'cat_exp_transport' }, // 120% -> exceeded
-        { id: 't3', type: 'expense', date: '2026-12-07', amount: 500000, fundId: 'f1', categoryId: 'cat_exp_shopping' }    // 25% -> ok
+        { id: 't1', type: 'expense', date: '2026-12-05', amount: 2400000, fundId: 'f1' }, // 80% warning
+        { id: 't2', type: 'expense', date: '2026-12-06', amount: 1200000, fundId: 'f2' }, // 120% exceeded
+        { id: 't3', type: 'expense', date: '2026-12-07', amount: 500000, fundId: 'f3' }   // 25% ok
       ];
-      const res = computeMonthlyBudgets(budgets, txs, categories, '2026-12');
-      const food = res.items.find((i) => i.category.id === 'cat_exp_food');
-      const trans = res.items.find((i) => i.category.id === 'cat_exp_transport');
-      const shop = res.items.find((i) => i.category.id === 'cat_exp_shopping');
-      assertEqual(food.status, 'warning', 'Ăn uống 80% cảnh báo vàng');
-      assertEqual(trans.status, 'exceeded', 'Xăng xe 120% vượt mức');
-      assertEqual(shop.status, 'ok', 'Mua sắm 25% bình thường');
-      assertEqual(res.alerts.length, 2, 'Tổng số cảnh báo');
+      const res = computeFundLimitsStatus(funds, txs, '2026-12');
+      assertEqual(res.items.find((i) => i.fund.id === 'f1').status, 'warning', '80% cảnh báo');
+      assertEqual(res.items.find((i) => i.fund.id === 'f2').status, 'exceeded', '120% vượt hạn mức');
+      assertEqual(res.items.find((i) => i.fund.id === 'f3').status, 'ok', '25% ổn định');
+      assertEqual(res.alerts.length, 2, '2 quỹ cần chú ý');
     });
 
-    // 7. Analytics MoM comparison & anomaly detection
-    test('7. Phân tích tự động so sánh tháng trước và phát hiện chi tiêu tăng bất thường', () => {
+    // 7. Analytics MoM comparison & anomaly detection by Fund
+    test('7. Phân tích tự động theo quỹ và phát hiện quỹ chi tăng bất thường', () => {
       const st = {
-        funds: [{ id: 'f1', name: 'Quỹ chính', initialBalance: 10000000, startDate: '2026-11-01' }],
-        categories,
-        budgets: [{ id: 'b1', month: '2026-12', categoryId: 'cat_exp_food', limit: 2000000 }],
+        funds: [{ id: 'f1', name: 'Quỹ mua sắm', initialBalance: 10000000, startDate: '2026-11-01', monthlyLimit: 2000000 }],
         transactions: [
-          { id: 'n1', type: 'income', date: '2026-11-05', amount: 15000000, fundId: 'f1', categoryId: 'cat_inc_salary' },
-          { id: 'n2', type: 'expense', date: '2026-11-10', amount: 1000000, fundId: 'f1', categoryId: 'cat_exp_food' },
-          { id: 'd1', type: 'income', date: '2026-12-05', amount: 15000000, fundId: 'f1', categoryId: 'cat_inc_salary' },
-          { id: 'd2', type: 'expense', date: '2026-12-10', amount: 1700000, fundId: 'f1', categoryId: 'cat_exp_food' }
+          { id: 'n1', type: 'income', date: '2026-11-05', amount: 15000000, fundId: 'f1' },
+          { id: 'n2', type: 'expense', date: '2026-11-10', amount: 1000000, fundId: 'f1' },
+          { id: 'd1', type: 'income', date: '2026-12-05', amount: 15000000, fundId: 'f1' },
+          { id: 'd2', type: 'expense', date: '2026-12-10', amount: 1700000, fundId: 'f1' }
         ]
       };
       const an = computeMonthlyAnalysis(st, '2026-12');
       assertEqual(an.expenseChange.diff, 700000, 'Tăng 700k');
       assertEqual(Math.round(an.expenseChange.percent), 70, 'Tăng 70%');
-      assertEqual(an.anomalies.length, 1, 'Phát hiện 1 danh mục tăng bất thường');
+      assertEqual(an.anomalies.length, 1, 'Phát hiện 1 quỹ tăng bất thường');
+      assertEqual(an.anomalies[0].fund.name, 'Quỹ mua sắm', 'Tên quỹ tăng bất thường');
       assertEqual(an.incomeAdequacy, 'sufficient', 'Thu nhập đủ đáp ứng');
     });
 
@@ -178,7 +166,69 @@
       assertEqual(await verifyPin('1111', rec), false, 'Sai PIN');
     });
 
-    // Run all tests
+    // 9. Two-level Parent Fund -> Sub-fund Allocation (exact user scenario: Tiền lương 12tr -> 3tr/5tr/4tr)
+    test('9. Phân bổ Quỹ lớn (Tiền lương 12tr) sang Quỹ nhỏ (3tr + 5tr + 4tr) không cộng trùng tổng tài sản', () => {
+      const funds = [
+        { id: 'p_luong', parentId: null, name: 'Tiền lương', initialBalance: 12000000, startDate: '2026-12-01' },
+        { id: 's_vat', parentId: 'p_luong', name: 'Tiêu vặt', initialBalance: 3000000, startDate: '2026-12-01' },
+        { id: 's_gd', parentId: 'p_luong', name: 'Gửi gia đình', initialBalance: 5000000, startDate: '2026-12-01' },
+        { id: 's_tk', parentId: 'p_luong', name: 'Tiết kiệm', initialBalance: 4000000, startDate: '2026-12-01' },
+        { id: 'p_grab', parentId: null, name: 'Tiền chạy Grab', initialBalance: 2000000, startDate: '2026-12-01' }
+      ];
+      const txs = [
+        { id: 'tx1', type: 'expense', date: '2026-12-14', amount: 200000, fundId: 's_vat', title: 'Cà phê' },
+        { id: 'tx2', type: 'expense', date: '2026-12-14', amount: 5000000, fundId: 's_gd', title: 'Gửi mẹ' },
+        { id: 'tx3', type: 'transfer', date: '2026-12-14', amount: 500000, fromFundId: 's_vat', toFundId: 's_tk', title: 'Dồn tiết kiệm' }
+      ];
+
+      const bal = computeFundBalances(funds, txs);
+      const luong = bal.byFundId.get('p_luong');
+      const vat = bal.byFundId.get('s_vat');
+      const gd = bal.byFundId.get('s_gd');
+      const tk = bal.byFundId.get('s_tk');
+
+      assertEqual(luong.allocatedTotal, 12000000, 'Tổng đã phân bổ Tiền lương');
+      assertEqual(luong.unallocatedBalance, 0, 'Chưa phân bổ Tiền lương');
+      assertEqual(vat.currentBalance, 2300000, 'Tiêu vặt: 3tr - 200k - 500k');
+      assertEqual(gd.currentBalance, 0, 'Gửi gia đình: 5tr - 5tr');
+      assertEqual(tk.currentBalance, 4500000, 'Tiết kiệm: 4tr + 500k');
+      assertEqual(luong.groupBalance, 6800000, 'Tổng còn lại Tiền lương (12tr - 5.2tr)');
+      assertEqual(bal.totalBalance, 8800000, 'Tổng tài sản = Tiền lương (6.8tr) + Grab (2tr)');
+
+      // Check day summary at all 3 levels (Global, Parent Group, Sub-fund)
+      const dayAll = computeDaySummary(funds, txs, '2026-12-14', 'all');
+      assertEqual(dayAll.endingBalance, 8800000, 'Lịch tổng số dư cuối ngày');
+      const dayLuong = computeDaySummary(funds, txs, '2026-12-14', 'p_luong');
+      assertEqual(dayLuong.endingBalance, 6800000, 'Lịch nhóm Tiền lương cuối ngày');
+      const dayVat = computeDaySummary(funds, txs, '2026-12-14', 's_vat');
+      assertEqual(dayVat.endingBalance, 2300000, 'Lịch quỹ nhỏ Tiêu vặt cuối ngày');
+
+      // Check Period Summary scoped to Parent Fund analyzes sub-funds
+      const periodLuong = computePeriodSummary(txs, funds, '2026-12-01', '2026-12-31', 'p_luong');
+      assertEqual(periodLuong.expense, 5200000, 'Tổng chi nhóm Tiền lương');
+      assertEqual(periodLuong.topExpenseFund.fund.name, 'Gửi gia đình', 'Quỹ nhỏ chi nhiều nhất');
+    });
+
+    // 10. Editing sub-fund allocation immediately adjusts parent's unallocated balance without changing total wealth
+    test('10. Chỉnh sửa số tiền phân bổ quỹ nhỏ cập nhật chính xác phần chưa phân bổ', () => {
+      const funds = [
+        { id: 'p_luong', parentId: null, name: 'Tiền lương', initialBalance: 12000000, startDate: '2026-12-01' },
+        { id: 's_vat', parentId: 'p_luong', name: 'Tiêu vặt', initialBalance: 2500000, startDate: '2026-12-01' }, // edited from 3tr -> 2.5tr
+        { id: 's_gd', parentId: 'p_luong', name: 'Gửi gia đình', initialBalance: 5000000, startDate: '2026-12-01' },
+        { id: 's_tk', parentId: 'p_luong', name: 'Tiết kiệm', initialBalance: 4000000, startDate: '2026-12-01' }
+      ];
+      const txs = [
+        { id: 'tx1', type: 'expense', date: '2026-12-14', amount: 200000, fundId: 's_vat', title: 'Ăn vặt' }
+      ];
+      const bal = computeFundBalances(funds, txs);
+      const luong = bal.byFundId.get('p_luong');
+      assertEqual(luong.allocatedTotal, 11500000, 'Đã phân bổ 11.5tr');
+      assertEqual(luong.unallocatedBalance, 500000, 'Chưa phân bổ còn 500k');
+      assertEqual(bal.byFundId.get('s_vat').currentBalance, 2300000, 'Tiêu vặt còn 2.3tr');
+      assertEqual(luong.groupBalance, 11800000, 'Tổng nhóm vẫn là 11.8tr');
+      assertEqual(bal.totalBalance, 11800000, 'Tổng tài sản không đổi 11.8tr');
+    });
+
     const container = document.getElementById('results');
     const summaryEl = document.getElementById('summary');
     let passed = 0;

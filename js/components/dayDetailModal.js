@@ -1,5 +1,5 @@
 import { state, deleteTransaction } from '../store.js';
-import { computeDaySummary } from '../financeEngine.js';
+import { computeDaySummary, getFundDisplayName, getFundScopeIds } from '../financeEngine.js';
 import { icon } from '../icons.js';
 import { escapeHTML, formatDateLongVN, formatVND } from '../utils.js';
 import { openModal, confirmDialog } from './modal.js';
@@ -7,39 +7,35 @@ import { openQuickAddModal } from './quickAddModal.js';
 import { showToast } from './toast.js';
 
 /**
- * Day Card Detail Modal (Section II.2).
- * Shows all transactions for a date, quick Thu/Chi/Chuyển quỹ buttons,
- * edit/delete controls, and automatic day summary + end-of-day balance!
+ * Day Card Detail Modal — shows all transactions for a date (Global, Parent Fund group, or Sub-fund).
  */
 export function openDayDetailModal(dateStr, fundId = 'all') {
-  const isSingleFund = Boolean(fundId && fundId !== 'all');
-  const fund = isSingleFund ? state.funds.find((f) => f.id === fundId) : null;
-  const catMap = new Map(state.categories.map((c) => [c.id, c]));
+  const isScoped = Boolean(fundId && fundId !== 'all');
+  const fund = isScoped ? state.funds.find((f) => f.id === fundId) : null;
   const fundMap = new Map(state.funds.map((f) => [f.id, f]));
+  const scopeIds = getFundScopeIds(state.funds, fundId);
 
-  const summary = computeDaySummary(state.funds, state.transactions, dateStr, isSingleFund ? fundId : null);
+  const summary = computeDaySummary(state.funds, state.transactions, dateStr, isScoped ? fundId : null);
 
   const renderTxRow = (tx) => {
     let badgeColor = '#64748b';
-    let badgeIcon = 'tag';
+    let badgeIcon = 'wallet';
     let subMeta = '';
     let amtText = formatVND(tx.amount);
     let amtClass = '';
 
     if (tx.type === 'income') {
-      const cat = catMap.get(tx.categoryId);
       const f = fundMap.get(tx.fundId);
-      badgeColor = cat?.color || '#10b981';
-      badgeIcon = cat?.icon || 'coins';
-      subMeta = `${cat?.name || 'Thu nhập'} • ${f?.name || 'Quỹ'}`;
+      badgeColor = f?.color || '#059669';
+      badgeIcon = 'arrowDownLeft';
+      subMeta = getFundDisplayName(f, fundMap);
       amtText = `+${formatVND(tx.amount)}`;
       amtClass = 'text-income';
     } else if (tx.type === 'expense') {
-      const cat = catMap.get(tx.categoryId);
       const f = fundMap.get(tx.fundId);
-      badgeColor = cat?.color || '#e11d48';
-      badgeIcon = cat?.icon || 'tag';
-      subMeta = `${cat?.name || 'Chi tiêu'} • ${f?.name || 'Quỹ'}`;
+      badgeColor = f?.color || '#e11d48';
+      badgeIcon = 'arrowUpRight';
+      subMeta = getFundDisplayName(f, fundMap);
       amtText = `-${formatVND(tx.amount)}`;
       amtClass = 'text-expense';
     } else if (tx.type === 'transfer') {
@@ -47,27 +43,29 @@ export function openDayDetailModal(dateStr, fundId = 'all') {
       const toF = fundMap.get(tx.toFundId);
       badgeColor = '#2563eb';
       badgeIcon = 'transfer';
-      subMeta = `Chuyển quỹ: ${fromF?.name || '?'} → ${toF?.name || '?'}`;
-      if (isSingleFund) {
-        const isOut = tx.fromFundId === fundId;
-        amtText = `${isOut ? '-' : '+'}${formatVND(tx.amount)}`;
+      subMeta = `${getFundDisplayName(fromF, fundMap)} → ${getFundDisplayName(toF, fundMap)}`;
+      if (scopeIds) {
+        const fromIn = scopeIds.has(tx.fromFundId);
+        const toIn = scopeIds.has(tx.toFundId);
+        if (fromIn && !toIn) amtText = `-${formatVND(tx.amount)}`;
+        else if (toIn && !fromIn) amtText = `+${formatVND(tx.amount)}`;
       }
       amtClass = 'text-transfer';
     } else {
       const f = fundMap.get(tx.fundId);
       badgeColor = '#d97706';
       badgeIcon = 'sliders';
-      subMeta = `Điều chỉnh số dư • ${f?.name || 'Quỹ'}`;
+      subMeta = `Điều chỉnh • ${getFundDisplayName(f, fundMap)}`;
       amtText = formatVND(tx.amount, { signed: true });
       amtClass = 'text-warning';
     }
 
-    const extraParts = [tx.time, tx.reason, tx.note].filter(Boolean);
+    const extraParts = [tx.time, tx.note || tx.reason].filter(Boolean);
 
     return `
       <div class="tx-row" data-tx-id="${tx.id}">
         <div class="tx-left">
-          <div class="tx-icon" style="background:${badgeColor}">${icon(badgeIcon, 17)}</div>
+          <div class="tx-icon" style="background:${badgeColor}">${icon(badgeIcon, 16)}</div>
           <div class="tx-info">
             <div class="tx-title">${escapeHTML(tx.title)}</div>
             <div class="tx-meta">
@@ -90,13 +88,13 @@ export function openDayDetailModal(dateStr, fundId = 'all') {
       ? `<div class="tx-list">${summary.transactions.map(renderTxRow).join('')}</div>`
       : `
         <div class="empty-state" style="padding:24px 12px;">
-          <div class="empty-state-icon">${icon('calendar', 24)}</div>
+          <div class="empty-state-icon">${icon('calendar', 22)}</div>
           <div>Chưa có giao dịch nào trong ngày này.</div>
         </div>
       `;
 
   const scopeBadge = fund
-    ? `<span class="badge badge-neutral">${escapeHTML(fund.name)}</span>`
+    ? `<span class="badge badge-neutral">${escapeHTML(getFundDisplayName(fund, fundMap))}</span>`
     : `<span class="badge badge-neutral">Tất cả các quỹ</span>`;
 
   const bodyHTML = `
@@ -108,7 +106,7 @@ export function openDayDetailModal(dateStr, fundId = 'all') {
       <div class="row-wrap">
         <button type="button" class="btn btn-expense btn-sm" id="day-add-expense">${icon('plus', 14)} Chi</button>
         <button type="button" class="btn btn-income btn-sm" id="day-add-income">${icon('plus', 14)} Thu</button>
-        <button type="button" class="btn btn-outline btn-sm" id="day-add-transfer">${icon('transfer', 14)} Chuyển quỹ</button>
+        <button type="button" class="btn btn-outline btn-sm" id="day-add-transfer">${icon('transfer', 14)} Chuyển</button>
       </div>
     </div>
 
@@ -116,31 +114,28 @@ export function openDayDetailModal(dateStr, fundId = 'all') {
 
     <div class="day-summary-grid">
       <div class="day-summary-item">
-        <span class="day-summary-label">Tổng thu trong ngày</span>
+        <span class="day-summary-label">Thu trong ngày</span>
         <span class="day-summary-val tabular-nums text-income">+${formatVND(summary.income)}</span>
       </div>
       <div class="day-summary-item">
-        <span class="day-summary-label">Tổng chi trong ngày</span>
+        <span class="day-summary-label">Chi trong ngày</span>
         <span class="day-summary-val tabular-nums text-expense">-${formatVND(summary.expense)}</span>
       </div>
       <div class="day-summary-item">
-        <span class="day-summary-label">Chênh lệch thu – chi</span>
+        <span class="day-summary-label">Chênh lệch</span>
         <span class="day-summary-val tabular-nums ${summary.netIncomeExpense >= 0 ? 'text-income' : 'text-expense'}">
           ${formatVND(summary.netIncomeExpense, { signed: true })}
         </span>
       </div>
       <div class="day-summary-item">
-        <span class="day-summary-label">Số dư cuối ngày ${fund ? `(${escapeHTML(fund.name)})` : '(Tổng các quỹ)'}</span>
+        <span class="day-summary-label">Số dư cuối ngày</span>
         <span class="day-summary-val tabular-nums text-primary">${formatVND(summary.endingBalance)}</span>
       </div>
-    </div>
-    <div class="kpi-meta tabular-nums" style="margin-top:8px;text-align:right;">
-      Số dư đầu ngày: <strong>${formatVND(summary.openingBalance)}</strong>
     </div>
   `;
 
   openModal({
-    title: 'Chi tiết thẻ ngày',
+    title: 'Chi tiết ngày',
     size: 'lg',
     bodyHTML,
     onMount: (root) => {
@@ -150,7 +145,7 @@ export function openDayDetailModal(dateStr, fundId = 'all') {
         openQuickAddModal({
           defaultType: 'expense',
           defaultDate: dateStr,
-          defaultFundId: isSingleFund ? fundId : null,
+          defaultFundId: isScoped ? fundId : null,
           onDone: reopen
         });
       });
@@ -159,7 +154,7 @@ export function openDayDetailModal(dateStr, fundId = 'all') {
         openQuickAddModal({
           defaultType: 'income',
           defaultDate: dateStr,
-          defaultFundId: isSingleFund ? fundId : null,
+          defaultFundId: isScoped ? fundId : null,
           onDone: reopen
         });
       });
@@ -168,7 +163,7 @@ export function openDayDetailModal(dateStr, fundId = 'all') {
         openQuickAddModal({
           defaultType: 'transfer',
           defaultDate: dateStr,
-          defaultFundId: isSingleFund ? fundId : null,
+          defaultFundId: isScoped ? fundId : null,
           onDone: reopen
         });
       });
@@ -186,13 +181,13 @@ export function openDayDetailModal(dateStr, fundId = 'all') {
           if (!tx) return;
           const ok = await confirmDialog({
             title: 'Xóa giao dịch',
-            message: `Bạn có chắc muốn xóa giao dịch "${tx.title}" (${formatVND(Math.abs(tx.amount))})? Số dư tất cả các ngày sau đó sẽ được tính toán lại tự động.`,
-            confirmText: 'Xóa giao dịch',
+            message: `Xóa giao dịch "${tx.title}" (${formatVND(Math.abs(tx.amount))})?`,
+            confirmText: 'Xóa',
             danger: true
           });
           if (ok) {
             await deleteTransaction(tx.id);
-            showToast('Đã xóa giao dịch và cập nhật lại số dư.', 'success');
+            showToast('Đã xóa giao dịch.', 'success');
           }
           reopen();
         }

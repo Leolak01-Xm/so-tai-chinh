@@ -47,9 +47,9 @@
   --radius-lg: 16px;
   --radius-xl: 20px;
 
-  --sidebar-width: 260px;
-  --topbar-height: 68px;
-  --bottom-nav-height: 66px;
+  --sidebar-width: 232px;
+  --topbar-height: 60px;
+  --bottom-nav-height: 64px;
 }
 
 [data-theme="dark"] {

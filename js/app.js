@@ -13,20 +13,16 @@ import { renderDashboardView } from './views/dashboardView.js';
 import { renderFundsView } from './views/fundsView.js';
 import { renderCalendarView } from './views/calendarView.js';
 import { renderTransactionsView } from './views/transactionsView.js';
-import { renderBudgetsView } from './views/budgetsView.js';
 import { renderReportsView } from './views/reportsView.js';
-import { renderCategoriesView } from './views/categoriesView.js';
 import { renderSettingsView } from './views/settingsView.js';
 
 const ROUTES = {
-  dashboard: { title: 'Tổng quan', subtitle: 'Bảng điều khiển tài chính cá nhân', render: renderDashboardView },
-  funds: { title: 'Quỹ tài chính', subtitle: 'Quản lý các nguồn tiền và chuyển quỹ', render: renderFundsView },
-  calendar: { title: 'Lịch thu – chi', subtitle: 'Ghi chép và theo dõi số dư từng ngày', render: renderCalendarView },
-  transactions: { title: 'Lịch sử giao dịch', subtitle: 'Tìm kiếm, lọc, sửa và xóa giao dịch', render: renderTransactionsView },
-  budgets: { title: 'Ngân sách', subtitle: 'Hạn mức chi tiêu và cảnh báo tự động', render: renderBudgetsView },
-  reports: { title: 'Báo cáo & Phân tích', subtitle: 'So sánh đa kỳ và đánh giá thông minh', render: renderReportsView },
-  categories: { title: 'Danh mục thu – chi', subtitle: 'Tùy chỉnh phân loại giao dịch', render: renderCategoriesView },
-  settings: { title: 'Dữ liệu & Cài đặt', subtitle: 'Sao lưu, khôi phục, xuất Excel/PDF và bảo mật', render: renderSettingsView }
+  dashboard: { title: 'Tổng quan', render: renderDashboardView },
+  funds: { title: 'Quỹ của tôi', render: renderFundsView },
+  calendar: { title: 'Lịch thu – chi', render: renderCalendarView },
+  transactions: { title: 'Giao dịch', render: renderTransactionsView },
+  reports: { title: 'Báo cáo', render: renderReportsView },
+  settings: { title: 'Cài đặt', render: renderSettingsView }
 };
 
 let deferredInstallPrompt = null;
@@ -101,9 +97,7 @@ function renderCurrentView() {
   updateChromeSummary();
 
   const titleEl = document.getElementById('page-title');
-  const subEl = document.getElementById('page-subtitle');
   if (titleEl) titleEl.textContent = route.title;
-  if (subEl) subEl.textContent = route.subtitle;
 
   const root = document.getElementById('view-root');
   if (!root) return;
@@ -113,10 +107,8 @@ function renderCurrentView() {
 
 function showLockScreen() {
   isLocked = true;
-  const lockEl = document.getElementById('lock-screen');
-  const appEl = document.getElementById('app-shell');
-  lockEl?.classList.remove('hidden');
-  appEl?.classList.add('hidden');
+  document.getElementById('lock-screen')?.classList.remove('hidden');
+  document.getElementById('app-shell')?.classList.add('hidden');
   const input = document.getElementById('lock-pin-input');
   if (input) {
     input.value = '';
@@ -147,9 +139,6 @@ function bindGlobalEvents() {
   document.getElementById('sidebar-quick-add')?.addEventListener('click', () => openQuickAddModal());
   document.getElementById('topbar-quick-add')?.addEventListener('click', () => openQuickAddModal());
   document.getElementById('mobile-fab-add')?.addEventListener('click', () => openQuickAddModal());
-  document.getElementById('topbar-transfer-btn')?.addEventListener('click', () =>
-    openQuickAddModal({ defaultType: 'transfer' })
-  );
 
   document.getElementById('theme-toggle-btn')?.addEventListener('click', () => {
     setTheme(state.settings.theme === 'dark' ? 'light' : 'dark');

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'qlct-app-cache-v1.0.0';
+const CACHE_NAME = 'qlct-app-cache-v2.1.0';
 
 const APP_ASSETS = [
   './',
@@ -34,9 +34,7 @@ const APP_ASSETS = [
   './js/views/fundsView.js',
   './js/views/calendarView.js',
   './js/views/transactionsView.js',
-  './js/views/budgetsView.js',
   './js/views/reportsView.js',
-  './js/views/categoriesView.js',
   './js/views/settingsView.js'
 ];
 

@@ -70,11 +70,27 @@ export function renderCalendarWidget({
     })
     .join('');
 
+  const parents = funds.filter((f) => !f.parentId);
+  const groupedOptionsHTML = parents
+    .map((p) => {
+      const subs = funds.filter((f) => f.parentId === p.id);
+      if (subs.length === 0) {
+        return `<option value="${p.id}" ${fundId === p.id ? 'selected' : ''}>${escapeHTML(p.name)}</option>`;
+      }
+      return `
+        <optgroup label="${escapeHTML(p.name)}">
+          <option value="${p.id}" ${fundId === p.id ? 'selected' : ''}>${escapeHTML(p.name)} (cả nhóm)</option>
+          ${subs.map((s) => `<option value="${s.id}" ${fundId === s.id ? 'selected' : ''}>↳ ${escapeHTML(s.name)}</option>`).join('')}
+        </optgroup>
+      `;
+    })
+    .join('');
+
   const fundFilterHTML = showFundFilter
     ? `
-      <select class="select" id="cal-fund-select" style="width:auto;min-width:170px;">
+      <select class="select" id="cal-fund-select" style="width:auto;min-width:180px;">
         <option value="all" ${fundId === 'all' ? 'selected' : ''}>Tất cả các quỹ</option>
-        ${funds.map((f) => `<option value="${f.id}" ${fundId === f.id ? 'selected' : ''}>${escapeHTML(f.name)}</option>`).join('')}
+        ${groupedOptionsHTML}
       </select>
     `
     : '';

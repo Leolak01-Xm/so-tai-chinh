@@ -42,18 +42,18 @@ function registerChart(canvasId, config) {
 }
 
 /**
- * 1. Doughnut Chart: Expense Share by Category
+ * 1. Doughnut Chart: Expense Share by User-Named Fund
  */
 export function renderExpenseDoughnut(canvasId, breakdown) {
   const theme = getThemeColors();
   const top = breakdown.slice(0, 7);
   const rest = breakdown.slice(7);
-  const labels = top.map((b) => b.category.name);
+  const labels = top.map((b) => b.fund.displayName || b.fund.name);
   const data = top.map((b) => b.amount);
-  const colors = top.map((b) => b.category.color || '#64748b');
+  const colors = top.map((b) => b.fund.color || '#64748b');
 
   if (rest.length > 0) {
-    labels.push('Danh mục khác');
+    labels.push('Quỹ khác');
     data.push(rest.reduce((s, r) => s + r.amount, 0));
     colors.push('#94a3b8');
   }
@@ -215,19 +215,19 @@ export function renderBalanceLine(canvasId, points) {
 }
 
 /**
- * 4. Horizontal Bar Chart: Category Spending Comparison
+ * 4. Horizontal Bar Chart: Spending Comparison across User-Named Funds
  */
-export function renderCategoryComparisonBar(canvasId, breakdown) {
+export function renderFundComparisonBar(canvasId, breakdown) {
   const theme = getThemeColors();
   const top = breakdown.slice(0, 8);
   return registerChart(canvasId, {
     type: 'bar',
     data: {
-      labels: top.map((b) => b.category.name),
+      labels: top.map((b) => b.fund.displayName || b.fund.name),
       datasets: [{
         label: 'Đã chi',
         data: top.map((b) => b.amount),
-        backgroundColor: top.map((b) => b.category.color || theme.primary),
+        backgroundColor: top.map((b) => b.fund.color || theme.primary),
         borderRadius: 6,
         maxBarThickness: 24
       }]
@@ -265,26 +265,26 @@ export function renderCategoryComparisonBar(canvasId, breakdown) {
 }
 
 /**
- * 5. Grouped Bar Chart: Actual Spending vs Budget Limit
+ * 5. Grouped Bar Chart: Actual Spending vs Monthly Limit per Fund
  */
-export function renderBudgetProgressBar(canvasId, budgetItems) {
+export function renderFundLimitBar(canvasId, limitItems) {
   const theme = getThemeColors();
   return registerChart(canvasId, {
     type: 'bar',
     data: {
-      labels: budgetItems.map((i) => i.category.name),
+      labels: limitItems.map((i) => i.fund.displayName || i.fund.name),
       datasets: [
         {
-          label: 'Hạn mức ngân sách',
-          data: budgetItems.map((i) => i.limit),
+          label: 'Hạn mức tháng',
+          data: limitItems.map((i) => i.limit),
           backgroundColor: theme.budget,
           borderRadius: 6,
           maxBarThickness: 26
         },
         {
           label: 'Thực chi',
-          data: budgetItems.map((i) => i.spent),
-          backgroundColor: budgetItems.map((i) =>
+          data: limitItems.map((i) => i.spent),
+          backgroundColor: limitItems.map((i) =>
             i.status === 'exceeded' ? theme.expense :
             i.status === 'warning' ? theme.warning : theme.primary
           ),
